@@ -20,6 +20,11 @@
         "title": "Verification code",
         "description": "Enter the code sent to {email}.",
         "data": { "code": "Code" }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "description": "Enter the code sent to {email}.",
+        "data": { "code": "Code" }
       }
     },
     "error": {
@@ -72,7 +77,16 @@
     },
     "switch": {
       "child_lock": { "name": "Child lock" },
-      "power_loss_memory": { "name": "Power loss recovery" }
+      "power_loss_memory": { "name": "Power loss recovery" },
+      "leak_reset": { "name": "Alarm reset" },
+      "leak_buzzer": { "name": "Alarm buzzer" }
+    },
+    "binary_sensor": {
+      "leak_alarm": { "name": "Leak alarm" },
+      "leak_int": { "name": "Leak sensor" }
+    },
+    "valve": {
+      "leak_valve": { "name": "Water valve" }
     }
   }
 }
