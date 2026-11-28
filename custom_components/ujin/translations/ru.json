@@ -2,21 +2,17 @@
   "config": {
     "step": {
       "user": {
-        "title": "Ujin Hybrid (Local + Cloud)",
-        "description": "Введите email для получения кода",
-        "data": { "email": "Email" }
+        "title": "Ujin Smart Home",
+        "description": "Введите email для получения кода.\nОставьте поле пустым для работы только по локальной сети (без облака).",
+        "data": { "email": "Email (необязательно)" }
       },
       "code": {
         "title": "Код подтверждения",
         "description": "Введите код из письма на {email}.",
         "data": { "code": "Код" }
-      },
-      "reauth_confirm": {
-        "title": "Обновить доступ",
-        "description": "Введите код из письма на {email}.",
-        "data": { "code": "Код" }
       }
-    },
+    }
+  },
     "error": {
       "cannot_connect": "Ошибка подключения к Ujin API.",
       "cannot_send_code": "Не удалось отправить код.",
