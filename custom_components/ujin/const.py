@@ -39,23 +39,30 @@ VALVE_KEYS = ("valve1", "valve2", "valve")
 IR_RAW_KEYS = ("irraw",)
 
 # --- Thermostat (ujin-potato-trm-m1) ---
-TREG_TYPE_KEY = "treg-type"          # 0 = off, 1 = air, 2 = floor
-TREG_ERR_KEY = "treg-err"            # 0 = heating, 1 = pause, 255 = off
-RELE_T_KEY = "rele-t"                # 0/1 heating relay
-TERM_EN_KEY = "term-en"              # heating loop enabled
+TREG_TYPE_KEY = "treg-type"          
+TREG_ERR_KEY = "treg-err"            
+RELE_T_KEY = "rele-t"                
+TERM_EN_KEY = "term-en"              
 TARGET_MIN_KEYS = ("tmn2",)
 TARGET_MAX_KEYS = ("tmxs2",)
 FLOOR_TEMPERATURE_KEY = "term-sex"
 AIR_TEMPERATURE_KEY = "term"
-DISPLAY_BRIGHTNESS_KEY = "br-lcd"    # 0–100, подсветка дисплея
-CHILD_LOCK_KEY = "kid-bl"            # 0/1, блокировка от детей
+DISPLAY_BRIGHTNESS_KEY = "br-lcd"    
+CHILD_LOCK_KEY = "kid-bl"            
+POWER_LOSS_MEMORY_KEY = "lkw-flag"   
 
-POWER_LOSS_MEMORY_KEY = "lkw-flag"   # 0 = восстанавливать, 1 = отключить восстановление
-
+# --- Leak Controller (ujin-zld-m1) ---
+LEAK_CONTROLLER_MODEL = "zld-m1"
+LEAK_VALVE_KEY = "rele-w"            # 1 = закрыт, 0 = открыт
+LEAK_ALARM_KEY = "alarm"             # 1 = тревога
+LEAK_SENSOR_KEY = "int-sen"          # 1 = протечка (в корне или в sn)
+LEAK_BUZZER_KEY = "en-bz"            # 1 = зуммер включен
+LEAK_SENSOR_TABLE_KEY = "ss-tbl"     # Таблица сенсоров
+LEAK_SHOW_ME_KEY = "show-you"        # Поиск устройства
 
 # --- Диагностика ---
-BOARD_TEMPERATURE_KEY = "brd-term"   # температура платы (esp32)
-IP_ADDRESS_KEY = "ip"                # локальный IP-адрес
+BOARD_TEMPERATURE_KEY = "brd-term"   
+IP_ADDRESS_KEY = "ip"                
 
 CURATED_SENSOR_KEYS = frozenset(
     (
@@ -76,12 +83,9 @@ CURATED_SENSOR_KEYS = frozenset(
         "rele_t_heat",
     )
 )
-# --- Модельные маркеры (эталонная локальная версия) ---
 
 DIMMER_MODEL_MARKERS = ("dim", "rgb", "lamp", "swd")
-
 PULSE_MODEL_MARKERS = ("pulse",)
-
 MODEL_MOTION_MARKERS = ("pir", "motion", "pulse")
 
 MODEL_SENSOR_PROFILES = {
