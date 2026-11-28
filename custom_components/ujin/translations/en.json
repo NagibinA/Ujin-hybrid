@@ -10,6 +10,16 @@
         "title": "Verification code",
         "description": "Enter the code sent to {email}.",
         "data": { "code": "Code" }
+      },
+      "reconfigure": {
+        "title": "Configure Ujin",
+        "description": "Enter your email to connect the cloud.\nLeave blank to use local network only.",
+        "data": { "email": "Email (optional)" }
+      },
+      "reconfigure_code": {
+        "title": "Verification code",
+        "description": "Enter the code sent to {email}.",
+        "data": { "code": "Code" }
       }
     },
     "error": {
