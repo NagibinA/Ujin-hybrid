@@ -1,0 +1,5 @@
+{
+  "name": "Ujin Hybrid (Local + Cloud)",
+  "render_readme": true,
+  "homeassistant": "2024.1.0",
+}
