@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Ujin Smart Home",
+        "title": "Ujin hybrid",
         "description": "Введите email для получения кода.\nОставьте поле пустым для работы только по локальной сети (без облака).",
         "data": { "email": "Email (необязательно)" }
       },
@@ -11,8 +11,7 @@
         "description": "Введите код из письма на {email}.",
         "data": { "code": "Код" }
       }
-    }
-  },
+    },
     "error": {
       "cannot_connect": "Ошибка подключения к Ujin API.",
       "cannot_send_code": "Не удалось отправить код.",
