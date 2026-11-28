@@ -72,6 +72,10 @@ _CRITICAL_SIGNALS = frozenset(
         "max-lg-a2",
         "lamp_a1",
         "lamp_a2",
+        "rele-w",
+        "alarm",
+        "en-bz",
+        "int-sen",
     )
 )
 _PERSISTED_SIGNALS = (
@@ -202,11 +206,6 @@ class UjinHub:
         ip_address: str | None = None,
         model: str | None = None,
     ) -> None:
-        """Seed a device entry from cloud-provided credentials.
-
-        The device becomes fully alive on its first packet; the seed only lets
-        the first command go local without waiting for a push.
-        """
         device = self.devices.get(serial)
         if device is None:
             if not ip_address and not token:
@@ -230,11 +229,6 @@ class UjinHub:
     # ------------- commands (fire-and-forget) -------------
 
     async def async_send_changes(self, serial: int, changes: dict[str, Any]) -> None:
-        """Send a management command without waiting for any acknowledgement.
-
-        Raises HomeAssistantError when the local transport cannot be used, so
-        the caller may fall back to the cloud.
-        """
         if self.transport is None:
             raise HomeAssistantError("UJIN local transport is not available")
         device = self.devices.get(serial)
@@ -274,11 +268,12 @@ class UjinHub:
         if packet is None:
             return
         _LOGGER.debug(
-            "LOCAL PACKET: serial=%s model=%s addr=%s signals=%s",
+            "LOCAL PACKET: serial=%s model=%s addr=%s signals=%s sensor_updates=%s",
             packet.serial,
             packet.model,
             addr,
             packet.signals,
+            packet.sensor_updates,
         )
         self._update_device(packet, addr)
 
@@ -300,6 +295,8 @@ class UjinHub:
                 device.management_port = int(udpp)
             except (TypeError, ValueError):
                 pass
+                
+        # Обновляем сигналы самого контроллера
         device.signals.update(packet.signals)
         device.last_seen = datetime.now(timezone.utc)
         device.last_available = True
@@ -307,6 +304,16 @@ class UjinHub:
         if is_new:
             async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, serial)
         async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, serial)
+
+        # Обновляем виртуальные датчики (по sn)
+        for sn, sn_signals in packet.sensor_updates.items():
+            sn_device = self.devices.get(sn)
+            if sn_device:
+                sn_device.signals.update(sn_signals)
+                sn_device.last_seen = datetime.now(timezone.utc)
+                async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, sn)
+            else:
+                _LOGGER.debug("Received update for unknown sensor sn=%s, ignoring", sn)
 
         for key in IR_RAW_KEYS:
             if key in packet.signals:
