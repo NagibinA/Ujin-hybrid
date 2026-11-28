@@ -19,6 +19,7 @@ class ParsedPacket:
     model: str
     token: str | None
     signals: dict[str, Any]
+    sensor_updates: dict[int, dict[str, Any]] = field(default_factory=dict)
     unique_id: int | str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
 
@@ -68,13 +69,37 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
     raw_data = decoded.get("data") if "data" in decoded else envelope.get("data")
     if raw_data is None and isinstance(body, dict):
         raw_data = body.get("data")
-    signals = _flatten(raw_data)
+    
+    signals = {}
+    sensor_updates = {}
+    
+    # Если data - это список, проверяем, есть ли внутри sn (дельты датчиков)
+    if isinstance(raw_data, list):
+        for item in raw_data:
+            if isinstance(item, dict) and "sn" in item:
+                sn = int(item["sn"])
+                sn_data = {k: v for k, v in item.items() if k != "sn"}
+                sensor_updates[sn] = _flatten(sn_data)
+            else:
+                signals.update(_flatten(item))
+    else:
+        signals = _flatten(raw_data)
+
     token_raw = body.get("token") or envelope.get("token") or (
         raw_data.get("token") if isinstance(raw_data, dict) else None
     )
     token = str(token_raw) if token_raw else None
     unique_id = body.get("uniq_id") or envelope.get("uniq_id")
-    return ParsedPacket(serial, model, token, signals, unique_id, decoded)
+    
+    return ParsedPacket(
+        serial=serial,
+        model=model,
+        token=token,
+        signals=signals,
+        sensor_updates=sensor_updates,
+        unique_id=unique_id,
+        raw=decoded,
+    )
 
 
 def build_management_command(
