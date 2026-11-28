@@ -1,0 +1,73 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ujin Hybrid (Local + Cloud)",
+        "description": "Введите email для получения кода",
+        "data": { "email": "Email" }
+      },
+      "code": {
+        "title": "Код подтверждения",
+        "description": "Введите код из письма на {email}.",
+        "data": { "code": "Код" }
+      },
+      "reauth_confirm": {
+        "title": "Обновить доступ",
+        "description": "Введите код из письма на {email}.",
+        "data": { "code": "Код" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Ошибка подключения к Ujin API.",
+      "cannot_send_code": "Не удалось отправить код.",
+      "invalid_code": "Неверный код."
+    },
+    "abort": { "already_configured": "Уже настроено." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Возврат устройств",
+        "description": "Отметьте галочками устройства, которые хотите вернуть в Home Assistant.",
+        "data": {
+          "devices_to_restore": "Устройства для возврата"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "sensor_term": { "name": "Температура воздуха" },
+      "sensor_term_sex": { "name": "Температура пола" },
+      "sensor_brd_term": { "name": "Температура платы" },
+      "sensor_hum": { "name": "Влажность" },
+      "sensor_lux": { "name": "Освещённость" },
+      "sensor_co2": { "name": "CO2" },
+      "sensor_rssi": { "name": "Уровень сигнала" },
+      "sensor_pir": { "name": "Движение" },
+      "sensor_in1_mea": { "name": "Вход 1" },
+      "sensor_in2adc": { "name": "Вход 2 (ADC)" },
+      "sensor_in2_hyst": { "name": "Вход 2 (гистерезис)" },
+      "sensor_imp1": { "name": "Импульсы" },
+      "heating_active": {
+        "name": "Нагрев",
+        "state": {
+          "heating": "Нагрев включён",
+          "idle": "Нет нагрева"
+        }
+      },
+      "regulator_state": {
+        "name": "Состояние регулятора",
+        "state": {
+          "heating": "Нагрев",
+          "pause": "Пауза",
+          "off": "Выключено"
+        }
+      }
+    },
+    "switch": {
+      "child_lock": { "name": "Блокировка от детей" },
+      "power_loss_memory": { "name": "Восстановление после отключения питания" }
+    }
+  }
+}
