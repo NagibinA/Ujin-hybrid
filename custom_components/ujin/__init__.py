@@ -27,8 +27,7 @@ from .hub import UjinHub
 _LOGGER = logging.getLogger(__name__)
 
 # Build marker: finds its way into the log on every start.
-# If this line is absent from the log, the old file is still running.
-INTEGRATION_BUILD = "merged-8 (2026-11-26)"
+INTEGRATION_BUILD = "merged-9 (2026-11-28)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 
@@ -38,13 +37,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Ujin integration build %s starting", INTEGRATION_BUILD)
     _disable_legacy_raw_sensors(hass, entry)
 
-    api_client = UjinApiClient(email=entry.data[CONF_EMAIL])
-    if token := entry.data.get("token"):
-        api_client._token = token
-    try:
-        await api_client._get_apartments()
-    except Exception as err:  # noqa: BLE001 - the integration must load even without cloud
-        _LOGGER.warning("Failed to refresh Ujin objects: %s", err)
+    # Проверяем режим работы
+    is_local_only = entry.data.get("connection_mode") == "local"
+
+    api_client = None
+    if not is_local_only:
+        api_client = UjinApiClient(email=entry.data.get(CONF_EMAIL))
+        if token := entry.data.get("token"):
+            api_client._token = token
+        try:
+            await api_client._get_apartments()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Failed to refresh Ujin objects: %s", err)
 
     data = hass.data[DOMAIN][entry.entry_id] = {
         "api": api_client,
@@ -86,11 +90,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return None
 
     def _local_transport(serial: int) -> str:
-        """Local only if the device has really sent us at least one packet.
-
-        Cloud-provided "management.local.available" is deliberately ignored:
-        a remote object can use the same IP as a device in this LAN.
-        """
+        """Local only if the device has really sent us at least one packet."""
         device = hub.devices.get(serial)
         if device is None or not device.available:
             return "cloud"
@@ -158,21 +158,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return dev
 
     async def async_update_data() -> list[dict[str, Any]]:
-        try:
-            cloud_devices = await api_client.get_devices()
-        except TokenExpiredError:
-            entry.async_start_reauth(hass)
-            raise UpdateFailed("Ujin token expired; reauthentication requested") from None
-        except Exception as err:  # noqa: BLE001
-            raise UpdateFailed(f"Error communicating with Ujin API: {err}") from err
+        cloud_devices = []
+        
+        # Если у нас есть API, опрашиваем облако
+        if api_client is not None:
+            try:
+                cloud_devices = await api_client.get_devices()
+            except TokenExpiredError:
+                entry.async_start_reauth(hass)
+                raise UpdateFailed("Ujin token expired; reauthentication requested") from None
+            except Exception as err:  # noqa: BLE001
+                raise UpdateFailed(f"Error communicating with Ujin API: {err}") from err
 
-        data["all_known_devices"] = [
-            {
-                "id": str(record["id"]),
-                "name": record.get("device_name") or f"UJIN {record['id']}",
-            }
-            for record in cloud_devices
-        ]
+            data["all_known_devices"] = [
+                {
+                    "id": str(record["id"]),
+                    "name": record.get("device_name") or f"UJIN {record['id']}",
+                }
+                for record in cloud_devices
+            ]
 
         groups: dict[str, list[dict[str, Any]]] = {}
         for record in cloud_devices:
@@ -281,8 +285,7 @@ def _sync_registry(hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[s
             manufacturer="Ujin",
             model=dev.get("_model") or None,
         )
-        # The registry does not overwrite an existing name on its own: a device
-        # created with the "UJIN <serial>" placeholder would keep it forever.
+        # The registry does not overwrite an existing name on its own.
         name = dev.get("name")
         if name and not device_entry.name_by_user and device_entry.name != name:
             dev_reg.async_update_device(device_entry.id, name=name)
@@ -297,11 +300,7 @@ async def async_send_device_changes(
     serial: int,
     changes: dict[str, Any],
 ) -> None:
-    """Single command entry point for every entity: local first, cloud fallback.
-
-    A device counts as local only if it has really pushed packets to us; the
-    command is fire-and-forget either way - the state is confirmed by a push.
-    """
+    """Single command entry point for every entity: local first, cloud fallback."""
     data = hass.data[DOMAIN][entry_id]
     hub = data.get("hub")
     device = hub.devices.get(serial) if hub else None
@@ -313,7 +312,15 @@ async def async_send_device_changes(
             _LOGGER.debug(
                 "Local send to %s failed, falling back to cloud: %s", serial, err
             )
-    api = data["api"]
+            
+    api = data.get("api")
+    if api is None:
+        _LOGGER.warning(
+            "Cannot send command to %s: Local transport failed and Cloud is disabled",
+            serial,
+        )
+        return
+
     dev = data["dev_by_serial"].get(serial)
     area_guid = dev.get("_area_guid") if dev else None
     for signal, state in changes.items():
@@ -354,8 +361,7 @@ async def async_remove_config_entry_device(
 
     data = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
 
-    # Запоминаем имя устройства до удаления: список скрытых в options flow
-    # показывает именно его, а не серийник.
+    # Запоминаем имя устройства до удаления
     device_name: str | None = None
     if data is not None:
         dev = data.get("dev_by_serial", {}).pop(serial, None)
@@ -369,14 +375,11 @@ async def async_remove_config_entry_device(
     if device_name is None:
         device_name = device_entry.name_by_user or device_entry.name
 
-    # Помечаем устройство скрытым, чтобы оно не вернулось из облака или LAN,
-    # пока его физически не добавят заново. Вернуть можно в настройках интеграции.
+    # Помечаем устройство скрытым
     hidden = list(config_entry.options.get("hidden_devices", []))
     if str(serial) not in hidden:
         hidden.append(str(serial))
         names = dict(config_entry.options.get("hidden_names", {}))
-        # Name with serial: identical device names must stay distinguishable
-        # in the restore list. The fallback already contains the serial.
         names[str(serial)] = (
             f"{device_name} ({serial})" if device_name else f"Устройство {serial}"
         )
@@ -411,6 +414,4 @@ def _disable_legacy_raw_sensors(hass: HomeAssistant, entry: ConfigEntry) -> None
                     disabled_by=RegistryEntryDisabler.INTEGRATION,
                 )
         elif entity.disabled_by == RegistryEntryDisabler.INTEGRATION:
-            # Curated (or transport) sensor disabled by an older bugged
-            # filter: enable it back. User-disabled ones stay untouched.
             registry.async_update_entity(entity.entity_id, disabled_by=None)
