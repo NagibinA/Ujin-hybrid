@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Ujin Smart Home",
+        "title": "Ujin hybrid",
         "description": "Enter your email to receive a verification code.\nLeave blank to use local network only (without cloud).",
         "data": { "email": "Email (optional)" }
       },
@@ -11,8 +11,7 @@
         "description": "Enter the code sent to {email}.",
         "data": { "code": "Code" }
       }
-    }
-  },
+    },
     "error": {
       "cannot_connect": "Failed to connect to Ujin API.",
       "cannot_send_code": "Failed to send the verification code.",
