@@ -20,7 +20,8 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema({vol.Required(CONF_EMAIL): cv.string})
+# Делаем email необязательным для поддержки локального режима
+STEP_USER_DATA_SCHEMA = vol.Schema({vol.Optional(CONF_EMAIL, default=""): cv.string})
 STEP_CODE_DATA_SCHEMA = vol.Schema({vol.Required("code"): cv.string})
 
 
@@ -34,8 +35,18 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            email = user_input.get(CONF_EMAIL, "").strip()
+            
+            # Если email пустой — создаем запись "Только локально"
+            if not email:
+                return self.async_create_entry(
+                    title="Ujin (Local Only)",
+                    data={"connection_mode": "local"},
+                )
+
+            # Если email заполнен — идем по облачному пути
             try:
-                self._email = user_input[CONF_EMAIL]
+                self._email = email
                 self._api_client = UjinApiClient(email=self._email, session=None)
                 result = await self._api_client.send_auth_code()
                 if result.get("error") == 0:
@@ -44,6 +55,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception as err:
                 _LOGGER.error("Failed to send auth code: %s", err)
                 errors["base"] = "cannot_connect"
+                
         return self.async_show_form(
             step_id="user",
             data_schema=STEP_USER_DATA_SCHEMA,
@@ -58,6 +70,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_create_entry(
                         title=f"Ujin ({self._email})",
                         data={
+                            "connection_mode": "cloud",
                             CONF_EMAIL: self._email,
                             "token": self._api_client._token,
                         },
