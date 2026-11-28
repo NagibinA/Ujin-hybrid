@@ -20,6 +20,11 @@
         "title": "Код подтверждения",
         "description": "Введите код из письма на {email}.",
         "data": { "code": "Код" }
+      },
+      "reauth_confirm": {
+        "title": "Обновить доступ",
+        "description": "Введите код из письма на {email}.",
+        "data": { "code": "Код" }
       }
     },
     "error": {
@@ -72,7 +77,16 @@
     },
     "switch": {
       "child_lock": { "name": "Блокировка от детей" },
-      "power_loss_memory": { "name": "Восстановление после отключения питания" }
+      "power_loss_memory": { "name": "Восстановление после отключения питания" },
+      "leak_reset": { "name": "Сброс тревоги" },
+      "leak_buzzer": { "name": "Зуммер тревоги" }
+    },
+    "binary_sensor": {
+      "leak_alarm": { "name": "Тревога протечки" },
+      "leak_int": { "name": "Датчик протечки" }
+    },
+    "valve": {
+      "leak_valve": { "name": "Кран воды" }
     }
   }
 }
