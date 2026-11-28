@@ -9,6 +9,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL
 from homeassistant.data_entry_flow import FlowResult
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
@@ -96,12 +97,14 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             email = user_input.get(CONF_EMAIL, "").strip()
 
             if not email:
-                # Возвращаемся в локальный режим; email/token сохраняем,
-                # чтобы облако можно было включить обратно без повторного reauth.
+                # Возвращаемся в локальный режим: облако-only устройства
+                # прячем, email/token сохраняем для обратного переключения.
+                entry = self._get_reconfigure_entry()
+                self._hide_cloud_only_devices(entry)
                 return self.async_update_reload_and_abort(
-                    self._get_reconfigure_entry(),
+                    entry,
                     data={
-                        **self._get_reconfigure_entry().data,
+                        **entry.data,
                         "connection_mode": "local",
                     },
                     title="Ujin (Local Only)",
@@ -130,6 +133,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 if await self._api_client.verify_auth_code(user_input["code"]):
                     entry = self._get_reconfigure_entry()
+                    self._unhide_cloud_only_devices(entry)
                     await self._api_client.close()
                     return self.async_update_reload_and_abort(
                         entry,
@@ -153,6 +157,68 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=STEP_CODE_DATA_SCHEMA,
             errors=errors,
             description_placeholders={"email": self._email or ""},
+        )
+
+    def _hide_cloud_only_devices(self, entry: config_entries.ConfigEntry) -> None:
+        """Облако-only устройства: в скрытые + убрать из реестра устройств."""
+        data = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
+        if not data:
+            return
+        hub = data.get("hub")
+        dev_by_serial = data.get("dev_by_serial", {})
+
+        cloud_only: list[str] = []
+        for serial, dev in dev_by_serial.items():
+            if hub is None or hub.devices.get(serial) is None:
+                cloud_only.append(str(serial))
+        if not cloud_only:
+            return
+
+        hidden = list(entry.options.get("hidden_devices", []))
+        names = dict(entry.options.get("hidden_names", {}))
+        auto = list(entry.options.get("cloud_only_hidden", []))
+        dev_reg = dr.async_get(self.hass)
+
+        for dev_id in cloud_only:
+            if dev_id in hidden:
+                continue
+            hidden.append(dev_id)
+            auto.append(dev_id)
+            name = dev_by_serial[int(dev_id)].get("name")
+            names[dev_id] = f"{name} ({dev_id})" if name else f"Устройство {dev_id}"
+            # Убираем карточку устройства из реестра, как при ручном удалении
+            for device_entry in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+                if (DOMAIN, dev_id) in device_entry.identifiers:
+                    dev_reg.async_remove_device(device_entry.id)
+                    break
+
+        self.hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **entry.options,
+                "hidden_devices": hidden,
+                "hidden_names": names,
+                "cloud_only_hidden": auto,
+            },
+        )
+
+    def _unhide_cloud_only_devices(self, entry: config_entries.ConfigEntry) -> None:
+        """При возврате в облако возвращаем то, что спрятали автоматически."""
+        auto = list(entry.options.get("cloud_only_hidden", []))
+        if not auto:
+            return
+        hidden = [d for d in entry.options.get("hidden_devices", []) if d not in auto]
+        names = dict(entry.options.get("hidden_names", {}))
+        for dev_id in auto:
+            names.pop(dev_id, None)
+        self.hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **entry.options,
+                "hidden_devices": hidden,
+                "hidden_names": names,
+                "cloud_only_hidden": [],
+            },
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
