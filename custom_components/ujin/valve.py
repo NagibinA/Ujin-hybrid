@@ -6,11 +6,19 @@ from typing import Any
 from homeassistant.components.valve import ValveEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import async_send_device_changes
-from .const import DOMAIN, SIGNAL_DEVICE_ADDED, VALVE_KEYS
+from .const import (
+    DOMAIN, 
+    SIGNAL_DEVICE_ADDED, 
+    VALVE_KEYS,
+    LEAK_CONTROLLER_MODEL,
+    LEAK_VALVE_KEY,
+    LEAK_ALARM_KEY,
+)
 from .entity import UjinEntity
 from .protocol import value_is_on
 
@@ -23,22 +31,32 @@ async def async_setup_entry(
     data = hass.data[DOMAIN][entry.entry_id]
     coordinator = data["coordinator"]
     hub = data.get("hub")
-    entities: dict[str, UjinValve] = {}
+    entities: dict[str, Any] = {}
 
     @callback
     def add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
+            model = (dev.get("_model") or "").lower()
+            
+            # 1. Классические клапаны
             for key in VALVE_KEYS:
-                if key not in signals:
-                    continue
-                unique_id = f"{dev['id']}_{key}_valve"
-                if unique_id in entities:
-                    continue
-                ent = UjinValve(coordinator, dev, hub, entry.entry_id, key)
-                entities[unique_id] = ent
-                new_entities.append(ent)
+                if key in signals:
+                    unique_id = f"{dev['id']}_{key}_valve"
+                    if unique_id not in entities:
+                        ent = UjinValve(coordinator, dev, hub, entry.entry_id, key)
+                        entities[unique_id] = ent
+                        new_entities.append(ent)
+                        
+            # 2. Клапан контроллера протечки
+            if LEAK_CONTROLLER_MODEL in model or LEAK_VALVE_KEY in signals:
+                unique_id = f"{dev['id']}_leak_valve"
+                if unique_id not in entities:
+                    ent = UjinLeakValve(coordinator, dev, hub, entry.entry_id)
+                    entities[unique_id] = ent
+                    new_entities.append(ent)
+
         if new_entities:
             async_add_entities(new_entities)
 
@@ -52,18 +70,11 @@ async def async_setup_entry(
 
 
 class UjinValve(UjinEntity, ValveEntity):
-    """One valve channel; 1 = open, 0 = closed, state confirmed by push."""
+    """Classic valve channel."""
 
     _attr_reports_position = False
 
-    def __init__(
-        self,
-        coordinator,
-        dev: dict[str, Any],
-        hub,
-        entry_id: str,
-        signal: str,
-    ) -> None:
+    def __init__(self, coordinator, dev, hub, entry_id, signal):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = signal
         self._attr_unique_id = f"{self._dev_id}_{signal}_valve"
@@ -77,11 +88,48 @@ class UjinValve(UjinEntity, ValveEntity):
         return not value_is_on(value)
 
     async def async_open_valve(self) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {self._signal: 1})
+
+    async def async_close_valve(self) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {self._signal: 0})
+
+
+class UjinLeakValve(UjinEntity, ValveEntity):
+    """Valve of the leak controller (rele-w)."""
+    
+    _attr_reports_position = False
+    _attr_name = "Кран воды"
+    _attr_icon = "mdi:water-pump"
+
+    def __init__(self, coordinator, dev, hub, entry_id):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._attr_unique_id = f"{self._dev_id}_leak_valve"
+
+    @property
+    def is_closed(self) -> bool | None:
+        val = self._signals.get(LEAK_VALVE_KEY)
+        if val is None:
+            return None
+        # 1 = закрыт, 0 = открыт
+        return value_is_on(val)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        alarm = self._signals.get(LEAK_ALARM_KEY)
+        return {
+            "alarm": value_is_on(alarm) if alarm is not None else False,
+        }
+
+    async def async_open_valve(self) -> None:
+        # Блокировка открытия при тревоге
+        if value_is_on(self._signals.get(LEAK_ALARM_KEY, 0)):
+            raise HomeAssistantError("Невозможно открыть кран: активна тревога протечки. Сначала сбросьте тревогу.")
+            
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {self._signal: 1}
+            self.hass, self._entry_id, self._serial, {LEAK_VALVE_KEY: 0}
         )
 
     async def async_close_valve(self) -> None:
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {self._signal: 0}
+            self.hass, self._entry_id, self._serial, {LEAK_VALVE_KEY: 1}
         )
