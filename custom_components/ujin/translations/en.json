@@ -1,0 +1,73 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ujin Hybrid (Local + Cloud)",
+        "description": "Enter your email to receive a verification code",
+        "data": { "email": "Email" }
+      },
+      "code": {
+        "title": "Verification code",
+        "description": "Enter the code sent to {email}.",
+        "data": { "code": "Code" }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "description": "Enter the code sent to {email}.",
+        "data": { "code": "Code" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Ujin API.",
+      "cannot_send_code": "Failed to send the verification code.",
+      "invalid_code": "Invalid verification code."
+    },
+    "abort": { "already_configured": "Already configured." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Restore devices",
+        "description": "Check the devices you want to bring back to Home Assistant.",
+        "data": {
+          "devices_to_restore": "Devices to restore"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "sensor_term": { "name": "Air temperature" },
+      "sensor_term_sex": { "name": "Floor temperature" },
+      "sensor_brd_term": { "name": "Board temperature" },
+      "sensor_hum": { "name": "Humidity" },
+      "sensor_lux": { "name": "Illuminance" },
+      "sensor_co2": { "name": "CO2" },
+      "sensor_rssi": { "name": "Signal strength" },
+      "sensor_pir": { "name": "Motion" },
+      "sensor_in1_mea": { "name": "Input 1" },
+      "sensor_in2adc": { "name": "Input 2 (ADC)" },
+      "sensor_in2_hyst": { "name": "Input 2 (hysteresis)" },
+      "sensor_imp1": { "name": "Impulses" },
+      "heating_active": {
+        "name": "Heating",
+        "state": {
+          "heating": "Heating on",
+          "idle": "No heating"
+        }
+      },
+      "regulator_state": {
+        "name": "Regulator state",
+        "state": {
+          "heating": "Heating",
+          "pause": "Pause",
+          "off": "Off"
+        }
+      }
+    },
+    "switch": {
+      "child_lock": { "name": "Child lock" },
+      "power_loss_memory": { "name": "Power loss recovery" }
+    }
+  }
+}
