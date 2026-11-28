@@ -50,6 +50,31 @@ _LOGGER = logging.getLogger(__name__)
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
+# Виртуальные сенсоры (BLE-датчики) сами не шлют UDP: мы видим их только в
+# дельтах контроллера. Каденс отчётов не измерен, поэтому таймаут доступности
+# для них длинный, чтобы сущность не мигала "недоступен".
+VIRTUAL_DEVICE_TIMEOUT = 3600
+
+# Коды модулей из ext_mod: m=112 — датчик протечки (в ss-tbl фигурирует как "cps").
+MODULE_MODEL_CODES = {112: "ujin-cps"}
+
+# Ключи, по которым обновление сущностей должно пройти мгновенно, без троттлинга.
+_INSTANT_KEYS = frozenset(
+    (
+        *LEAK_KEYS,
+        "alarm",
+        "rele-w",
+        "en-bz",
+        *HEAT_RELAY_KEYS,
+        *VALVE_KEYS,
+        *RELAY_KEYS,
+        *RELAY_INPUT_KEYS,
+        *TARGET_TEMPERATURE_KEYS,
+    )
+)
+
+_DISPATCH_MIN_INTERVAL = 1.0
+
 _CRITICAL_SIGNALS = frozenset(
     (
         *TARGET_TEMPERATURE_KEYS,
@@ -97,6 +122,10 @@ class UjinDevice:
     last_seen: datetime = field(default=_EPOCH)
     last_available: bool | None = None
     management_port: int = DEFAULT_PORT
+    # Виртуальное устройство: реального UDP-источника нет, живёт на дельтах контроллера.
+    is_virtual: bool = False
+    # Карты модулей контроллера: id -> код типа (из ext_mod).
+    module_models: dict[int, int] = field(default_factory=dict)
 
     def first_signal(self, keys: tuple[str, ...]) -> tuple[str | None, Any]:
         for key in keys:
@@ -118,8 +147,32 @@ class UjinDevice:
 
     @property
     def available(self) -> bool:
+        if self.is_virtual:
+            return is_recent(self.last_seen, VIRTUAL_DEVICE_TIMEOUT)
         timeout = DIMMER_TIMEOUT if is_dimmer(self) else DEVICE_TIMEOUT
         return is_recent(self.last_seen, timeout)
+
+
+def _extract_modules(raw: dict[str, Any]) -> list[dict[str, int]]:
+    """Достаёт ext_mod из сырого пакета (без флэттенинга, чтобы не терять слоты)."""
+    data = raw.get("data") if isinstance(raw, dict) else None
+    if isinstance(data, list):
+        mods = None
+        for item in data:
+            if isinstance(item, dict) and "ext_mod" in item:
+                mods = item["ext_mod"]
+    else:
+        mods = data.get("ext_mod") if isinstance(data, dict) else None
+    out: list[dict[str, int]] = []
+    if isinstance(mods, list):
+        for entry in mods:
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            try:
+                out.append({"id": int(entry["id"]), "m": int(entry.get("m", 0))})
+            except (TypeError, ValueError):
+                continue
+    return out
 
 
 class _UdpProtocol(asyncio.DatagramProtocol):
@@ -145,6 +198,10 @@ class UjinHub:
         self._store = Store(hass, 1, f"{PERSISTED_DEVICES_KEY}_{entry.entry_id}.json")
         self._persist_dirty = False
         self._unsubs: list = []
+        # Троттлинг dispatch: не спамим листенеры координатора чаще 1 раза/с,
+        # кроме критичных ключей (тревога, кран и т. п.).
+        self._last_dispatch: dict[int, float] = {}
+        self._pending_dispatch: set[int] = set()
 
     async def async_start(self) -> None:
         loop = asyncio.get_running_loop()
@@ -295,25 +352,42 @@ class UjinHub:
                 device.management_port = int(udpp)
             except (TypeError, ValueError):
                 pass
-                
-        # Обновляем сигналы самого контроллера
+
+        self._refresh_bindings(device, packet)
         device.signals.update(packet.signals)
         device.last_seen = datetime.now(timezone.utc)
         device.last_available = True
 
         if is_new:
             async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, serial)
-        async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, serial)
+        self._dispatch_updated(device, force=self._wants_instant(packet.signals))
 
-        # Обновляем виртуальные датчики (по sn)
+        # Полный статус тоже может нести состояние сенсора — зеркалим на датчики.
+        if "int-sen" in packet.signals:
+            self._mirror_leak_state(
+                device,
+                {
+                    "int-sen": packet.signals["int-sen"],
+                    "int-evt": packet.signals.get("int-evt"),
+                },
+            )
+
         for sn, sn_signals in packet.sensor_updates.items():
+            if sn == 0 or sn == serial:
+                # Дельта событий собственного сенсора контроллера (sn:0):
+                # int-sen/int-evt/rele-w/alarm относятся к самому контроллеру.
+                device.signals.update(sn_signals)
+                self._mirror_leak_state(device, sn_signals)
+                self._dispatch_updated(device, force=self._wants_instant(sn_signals))
+                continue
             sn_device = self.devices.get(sn)
-            if sn_device:
-                sn_device.signals.update(sn_signals)
-                sn_device.last_seen = datetime.now(timezone.utc)
-                async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, sn)
-            else:
-                _LOGGER.debug("Received update for unknown sensor sn=%s, ignoring", sn)
+            if sn_device is None:
+                # Датчик сам не шлёт UDP — создаём виртуальное устройство
+                # по факту первой дельты контроллера.
+                sn_device = self._create_virtual_sensor(sn, device)
+            sn_device.signals.update(sn_signals)
+            sn_device.last_seen = datetime.now(timezone.utc)
+            self._dispatch_updated(sn_device, force=self._wants_instant(sn_signals))
 
         for key in IR_RAW_KEYS:
             if key in packet.signals:
@@ -321,9 +395,80 @@ class UjinHub:
                 if decoded:
                     async_dispatcher_send(self.hass, SIGNAL_IR_RECEIVED, serial, decoded)
 
+    # ------------- bindings and virtual sensors -------------
+
+    def _refresh_bindings(self, device: UjinDevice, packet: ParsedPacket) -> None:
+        modules = _extract_modules(packet.raw)
+        if modules:
+            device.module_models = {m["id"]: m["m"] for m in modules}
+
+    def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice:
+        code = controller.module_models.get(sn)
+        if code is not None:
+            model = MODULE_MODEL_CODES.get(code, f"ujin-module-m{code}")
+        else:
+            model = "UJIN sensor"
+        sn_device = UjinDevice(serial=sn, model=model, ip_address="", is_virtual=True)
+        self.devices[sn] = sn_device
+        _LOGGER.info(
+            "UJIN: registered virtual sensor sn=%s (m=%s) from controller %s",
+            sn,
+            code,
+            controller.serial,
+        )
+        async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, sn)
+        return sn_device
+
+    def _mirror_leak_state(
+        self, controller: UjinDevice, sn_signals: dict[str, Any]
+    ) -> None:
+        """Пробрасывает состояние протечки с контроллера на его датчики.
+
+        Событие приходит в дельте со sn:0 (собственный канал контроллера),
+        но физически это состояние привязанного датчика. Без зеркала датчик
+        в HA останется на облачном int-sen: 0.
+        """
+        if "int-sen" not in sn_signals:
+            return
+        for sn in list(controller.module_models):
+            sn_device = self.devices.get(sn)
+            if sn_device is None:
+                sn_device = self._create_virtual_sensor(sn, controller)
+            sn_device.signals["int-sen"] = sn_signals["int-sen"]
+            if (evt := sn_signals.get("int-evt")) is not None:
+                sn_device.signals["int-evt"] = evt
+            sn_device.last_seen = datetime.now(timezone.utc)
+            self._dispatch_updated(sn_device, force=True)
+
+    # ------------- dispatch -------------
+
+    def _wants_instant(self, keys: Any) -> bool:
+        try:
+            return any(key in _INSTANT_KEYS for key in keys)
+        except TypeError:
+            return False
+
+    def _dispatch_updated(self, device: UjinDevice, force: bool = False) -> None:
+        now = time.monotonic()
+        if (
+            not force
+            and now - self._last_dispatch.get(device.serial, 0.0) < _DISPATCH_MIN_INTERVAL
+        ):
+            self._pending_dispatch.add(device.serial)
+            return
+        self._last_dispatch[device.serial] = now
+        self._pending_dispatch.discard(device.serial)
+        async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, device.serial)
+
     # ------------- availability -------------
 
     async def _async_check_availability(self, _now) -> None:
+        # Сбрасываем отложенные некритичные обновления.
+        for serial in list(self._pending_dispatch):
+            self._pending_dispatch.discard(serial)
+            if (device := self.devices.get(serial)) is not None:
+                self._last_dispatch[serial] = time.monotonic()
+                async_dispatcher_send(self.hass, SIGNAL_DEVICE_UPDATED, serial)
         for device in list(self.devices.values()):
             is_available = device.available
             if is_available != device.last_available:
@@ -351,6 +496,7 @@ class UjinHub:
                     "ip": device.ip_address,
                     "token": device.token,
                     "port": device.management_port,
+                    "virtual": device.is_virtual,
                     "signals": {
                         key: value
                         for key, value in device.signals.items()
@@ -377,6 +523,7 @@ class UjinHub:
                 last_seen=_EPOCH,
             )
             device.management_port = item.get("port") or DEFAULT_PORT
+            device.is_virtual = bool(item.get("virtual"))
             device.signals = dict(item.get("signals") or {})
             self.devices[serial] = device
         _LOGGER.info("Restored %d UJIN local devices from storage", len(self.devices))

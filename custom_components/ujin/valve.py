@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.valve import ValveEntity
+from homeassistant.components.valve import (
+    ValveEntity,
+    ValveEntityFeature,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -40,7 +43,6 @@ async def async_setup_entry(
             signals = dev.get("signals", {})
             model = (dev.get("_model") or "").lower()
             
-            # 1. Классические клапаны
             for key in VALVE_KEYS:
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_valve"
@@ -49,7 +51,6 @@ async def async_setup_entry(
                         entities[unique_id] = ent
                         new_entities.append(ent)
                         
-            # 2. Клапан контроллера протечки
             if LEAK_CONTROLLER_MODEL in model or LEAK_VALVE_KEY in signals:
                 unique_id = f"{dev['id']}_leak_valve"
                 if unique_id not in entities:
@@ -70,8 +71,6 @@ async def async_setup_entry(
 
 
 class UjinValve(UjinEntity, ValveEntity):
-    """Classic valve channel."""
-
     _attr_reports_position = False
 
     def __init__(self, coordinator, dev, hub, entry_id, signal):
@@ -95,11 +94,10 @@ class UjinValve(UjinEntity, ValveEntity):
 
 
 class UjinLeakValve(UjinEntity, ValveEntity):
-    """Valve of the leak controller (rele-w)."""
-    
     _attr_reports_position = False
     _attr_name = "Кран воды"
     _attr_icon = "mdi:water-pump"
+    _attr_supported_features = ValveEntityFeature.OPEN | ValveEntityFeature.CLOSE
 
     def __init__(self, coordinator, dev, hub, entry_id):
         super().__init__(coordinator, dev, hub, entry_id)
@@ -110,21 +108,16 @@ class UjinLeakValve(UjinEntity, ValveEntity):
         val = self._signals.get(LEAK_VALVE_KEY)
         if val is None:
             return None
-        # 1 = закрыт, 0 = открыт
         return value_is_on(val)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         alarm = self._signals.get(LEAK_ALARM_KEY)
-        return {
-            "alarm": value_is_on(alarm) if alarm is not None else False,
-        }
+        return {"alarm": value_is_on(alarm) if alarm is not None else False}
 
     async def async_open_valve(self) -> None:
-        # Блокировка открытия при тревоге
         if value_is_on(self._signals.get(LEAK_ALARM_KEY, 0)):
             raise HomeAssistantError("Невозможно открыть кран: активна тревога протечки. Сначала сбросьте тревогу.")
-            
         await async_send_device_changes(
             self.hass, self._entry_id, self._serial, {LEAK_VALVE_KEY: 0}
         )

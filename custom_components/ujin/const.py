@@ -33,7 +33,7 @@ CURRENT_TEMPERATURE_KEYS = ("term", "temp", "t")
 WRITABLE_TARGET_TEMPERATURE_KEYS = ("treg", "t_set")
 DEFAULT_TARGET_TEMPERATURE_KEY = "treg"
 THERMOSTAT_MODEL_MARKERS = ("trm", "термостат", "thermo", "heat")
-LEAK_KEYS = ("leak", "leak1", "leak2")
+LEAK_KEYS = ("leak", "leak1", "leak2", "int-sen")
 MOTION_KEYS = ("pir",)
 VALVE_KEYS = ("valve1", "valve2", "valve")
 IR_RAW_KEYS = ("irraw",)
@@ -53,12 +53,12 @@ POWER_LOSS_MEMORY_KEY = "lkw-flag"
 
 # --- Leak Controller (ujin-zld-m1) ---
 LEAK_CONTROLLER_MODEL = "zld-m1"
-LEAK_VALVE_KEY = "rele-w"            # 1 = закрыт, 0 = открыт
-LEAK_ALARM_KEY = "alarm"             # 1 = тревога
-LEAK_SENSOR_KEY = "int-sen"          # 1 = протечка (в корне или в sn)
-LEAK_BUZZER_KEY = "en-bz"            # 1 = зуммер включен
-LEAK_SENSOR_TABLE_KEY = "ss-tbl"     # Таблица сенсоров
-LEAK_SHOW_ME_KEY = "show-you"        # Поиск устройства
+LEAK_VALVE_KEY = "rele-w"
+LEAK_ALARM_KEY = "alarm"
+LEAK_SENSOR_KEY = "int-sen"
+LEAK_BUZZER_KEY = "en-bz"
+LEAK_SENSOR_TABLE_KEY = "ss-tbl"
+LEAK_SHOW_ME_KEY = "show-you"
 
 # --- Диагностика ---
 BOARD_TEMPERATURE_KEY = "brd-term"   

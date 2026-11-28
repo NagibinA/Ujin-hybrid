@@ -73,7 +73,6 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
     signals = {}
     sensor_updates = {}
     
-    # Если data - это список, проверяем, есть ли внутри sn (дельты датчиков)
     if isinstance(raw_data, list):
         for item in raw_data:
             if isinstance(item, dict) and "sn" in item:

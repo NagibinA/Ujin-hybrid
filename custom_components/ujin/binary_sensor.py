@@ -43,14 +43,12 @@ async def async_setup_entry(
             signals = dev.get("signals", {})
             model = (dev.get("_model") or "").lower()
             
-            # Статус подключения
             unique_id = f"{dev['id']}_connectivity"
             if unique_id not in entities:
                 ent = UjinConnectivitySensor(coordinator, dev, hub, entry.entry_id)
                 entities[unique_id] = ent
                 new_entities.append(ent)
                 
-            # Классические датчики протечки
             for key in LEAK_KEYS:
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_leak"
@@ -59,7 +57,6 @@ async def async_setup_entry(
                         entities[unique_id] = ent
                         new_entities.append(ent)
                         
-            # Датчики движения
             for key in MOTION_KEYS:
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_motion"
@@ -68,16 +65,13 @@ async def async_setup_entry(
                         entities[unique_id] = ent
                         new_entities.append(ent)
                         
-            # Контроллер протечки (ZLD-M1)
             if LEAK_CONTROLLER_MODEL in model or LEAK_ALARM_KEY in signals:
-                # 1. Общая тревога
                 unique_id = f"{dev['id']}_leak_alarm"
                 if unique_id not in entities:
                     ent = UjinLeakAlarmSensor(coordinator, dev, hub, entry.entry_id)
                     entities[unique_id] = ent
                     new_entities.append(ent)
                     
-                # 2. Датчик протечки внутри контроллера (int-sen)
                 unique_id = f"{dev['id']}_leak_int"
                 if unique_id not in entities:
                     ent = UjinLeakIntSensor(coordinator, dev, hub, entry.entry_id)
@@ -135,7 +129,6 @@ class UjinMotionSensor(UjinEntity, BinarySensorEntity):
 
 
 class UjinLeakAlarmSensor(UjinEntity, BinarySensorEntity):
-    """Общая тревога контроллера (alarm)."""
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_name = "Тревога протечки"
     _attr_icon = "mdi:water-alert"
@@ -150,7 +143,6 @@ class UjinLeakAlarmSensor(UjinEntity, BinarySensorEntity):
 
 
 class UjinLeakIntSensor(UjinEntity, BinarySensorEntity):
-    """Датчик протечки внутри контроллера (int-sen)."""
     _attr_device_class = BinarySensorDeviceClass.MOISTURE
     _attr_name = "Датчик протечки"
     _attr_icon = "mdi:water"

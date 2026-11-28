@@ -21,23 +21,21 @@ from .const import (
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
+    SIGNAL_DEVICE_UPDATED,
 )
 from .hub import UjinHub
 
 _LOGGER = logging.getLogger(__name__)
 
-# Build marker: finds its way into the log on every start.
-INTEGRATION_BUILD = "merged-9 (2026-11-28)"
+INTEGRATION_BUILD = "merged-11 (2026-11-29)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Ujin: cloud coordinator + local UDP hub in one storage."""
     hass.data.setdefault(DOMAIN, {})
     _LOGGER.info("Ujin integration build %s starting", INTEGRATION_BUILD)
     _disable_legacy_raw_sensors(hass, entry)
 
-    # Проверяем режим работы
     is_local_only = entry.data.get("connection_mode") == "local"
 
     api_client = None
@@ -65,15 +63,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     dev_by_serial: dict[int, dict[str, Any]] = data["dev_by_serial"]
     hidden_ids = set(entry.options.get("hidden_devices", []))
 
-    # One-time migration: names stored before merged-8 lack the serial,
-    # add it so identical device names stay distinguishable.
     _hidden_names = entry.options.get("hidden_names", {})
     _migrated_names = {
-        dev_id: (
-            name
-            if dev_id in name
-            else f"{name} ({dev_id})"
-        )
+        dev_id: (name if dev_id in name else f"{name} ({dev_id})")
         for dev_id, name in _hidden_names.items()
     }
     if _migrated_names != _hidden_names:
@@ -82,7 +74,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     def _known_name(serial: int) -> str | None:
-        """Name of the device from the last successful cloud poll, if any."""
         serial_str = str(serial)
         for item in data["all_known_devices"]:
             if item["id"] == serial_str:
@@ -90,7 +81,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return None
 
     def _local_transport(serial: int) -> str:
-        """Local only if the device has really sent us at least one packet."""
         device = hub.devices.get(serial)
         if device is None or not device.available:
             return "cloud"
@@ -106,7 +96,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return out
 
     def _merge_cloud_group(records: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """Group cloud channel records of one device and merge them in place."""
         head = records[0]
         dev_id = str(head["id"])
         serial = int(dev_id)
@@ -144,7 +133,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         local_device = hub.devices.get(serial)
         for signal, value in _signals_from_entries(entries):
             if local_device is not None:
-                # One storage: the push is the truth, cloud only fills the gaps.
+                # Локальное значение важнее: не затираем то, что уже пришло по UDP.
                 if signal not in local_device.signals:
                     local_device.signals[signal] = value
             else:
@@ -152,15 +141,42 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if local_device is not None:
             dev["signals"] = local_device.signals
         dev["_transport"] = _local_transport(serial)
-        # Address book only: reachability is never taken from cloud data.
         if local.get("ip") and local.get("token"):
             hub.seed_credentials(serial, local["token"], local["ip"], dev["_model"])
         return dev
 
+    def _sync_local_into_dev(serial: int) -> dict[str, Any] | None:
+        """Синхронизирует локальные сигналы устройства в запись координатора.
+
+        Создаёт запись, если её ещё нет (виртуальные датчики, локальные-only
+        устройства). Возвращает запись или None, если устройства нет в хабе
+        либо оно скрыто.
+        """
+        if str(serial) in hidden_ids:
+            return None
+        device = hub.devices.get(serial)
+        if device is None:
+            return None
+        dev = dev_by_serial.get(serial)
+        if dev is None:
+            dev = dev_by_serial[serial] = {
+                "id": str(serial),
+                "signals": {},
+                "entries": [],
+                "name": _known_name(serial) or f"UJIN {serial}",
+                "_model": device.model,
+                "_area_name": "Ujin",
+            }
+        else:
+            if not dev.get("_model"):
+                dev["_model"] = device.model
+        dev["signals"] = device.signals
+        dev["_transport"] = _local_transport(serial)
+        return dev
+
     async def async_update_data() -> list[dict[str, Any]]:
         cloud_devices = []
-        
-        # Если у нас есть API, опрашиваем облако
+
         if api_client is not None:
             try:
                 cloud_devices = await api_client.get_devices()
@@ -188,32 +204,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if dev is not None:
                 present.add(dev_id)
 
-        # Local devices the cloud does not know about (yet)
+        # Локальные устройства, которых нет в облаке.
         for serial, device in list(hub.devices.items()):
             dev_id = str(serial)
             if dev_id in present or dev_id in hidden_ids:
                 continue
-            dev = dev_by_serial.get(serial)
-            if dev is None:
-                dev = dev_by_serial[serial] = {
-                    "id": dev_id,
-                    "signals": device.signals,
-                    "entries": [],
-                    "name": _known_name(serial) or f"UJIN {dev_id}",
-                    "_model": device.model,
-                    "_area_name": "Ujin",
-                }
-            else:
-                dev["signals"] = device.signals
-            present.add(dev_id)
+            dev = _sync_local_into_dev(serial)
+            if dev is not None:
+                present.add(dev_id)
 
-        # Devices gone from both cloud and local network
+        # Удаляем устройства, которых нет ни в облаке, ни локально.
         for serial in list(dev_by_serial):
             if str(dev_by_serial[serial]["id"]) not in present:
                 dev_by_serial.pop(serial)
 
+        # ГЛАВНОЕ: для всех устройств, которые есть локально, приоритет у
+        # локальных сигналов. Облачные значения остаются только там, где
+        # локальных нет: alarm, en-bz, int-sen, rele-w не затираются облаком.
         for serial, dev in dev_by_serial.items():
-            dev["_transport"] = _local_transport(serial)
+            local_device = hub.devices.get(serial)
+            if local_device is not None:
+                for key, value in local_device.signals.items():
+                    dev["signals"][key] = value
+                dev["_transport"] = _local_transport(serial)
+            else:
+                dev["_transport"] = "cloud"
 
         result = list(dev_by_serial.values())
         _sync_registry(hass, entry, result)
@@ -231,30 +246,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @callback
     def _on_local_device_added(serial: int) -> None:
-        """Insert an unknown local device (no cloud record yet) into the data."""
-        serial = int(serial)
-        if str(serial) in hidden_ids:
-            return
-        device = hub.devices.get(serial)
-        if device is None:
-            return
-        dev = dev_by_serial.get(serial)
-        if dev is None:
-            dev_by_serial[serial] = {
-                "id": str(serial),
-                "signals": device.signals,
-                "entries": [],
-                "name": f"UJIN {serial}",
-                "_model": device.model,
-                "_area_name": "Ujin",
-                "_transport": "local",
-            }
-            coordinator.async_set_updated_data(list(dev_by_serial.values()))
-        else:
-            dev["signals"] = device.signals
+        _sync_local_into_dev(int(serial))
+        coordinator.async_set_updated_data(list(dev_by_serial.values()))
 
     entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_DEVICE_ADDED, _on_local_device_added)
+    )
+
+    @callback
+    def _on_local_device_updated(serial: int) -> None:
+        dev = _sync_local_into_dev(int(serial))
+        if dev is None:
+            return
+        coordinator.async_set_updated_data(list(dev_by_serial.values()))
+
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_DEVICE_UPDATED, _on_local_device_updated)
     )
 
     await coordinator.async_refresh()
@@ -263,13 +270,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "Initial Ujin cloud refresh failed: %s", coordinator.last_exception
         )
 
+    # Если локальные устройства уже были восстановлены из storage до первого
+    # облачного опроса — вталкиваем их в координатор сейчас, чтобы сущности
+    # не ждали 60 секунд.
+    if any(_sync_local_into_dev(serial) for serial in list(hub.devices)):
+        coordinator.async_set_updated_data(list(dev_by_serial.values()))
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_update_listener))
     return True
 
 
 def _sync_registry(hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[str, Any]]) -> None:
-    """Keep device registry in sync: names and rooms from the cloud."""
     area_reg = ar.async_get(hass)
     dev_reg = dr.async_get(hass)
     for dev in devices:
@@ -285,7 +297,6 @@ def _sync_registry(hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[s
             manufacturer="Ujin",
             model=dev.get("_model") or None,
         )
-        # The registry does not overwrite an existing name on its own.
         name = dev.get("name")
         if name and not device_entry.name_by_user and device_entry.name != name:
             dev_reg.async_update_device(device_entry.id, name=name)
@@ -300,7 +311,6 @@ async def async_send_device_changes(
     serial: int,
     changes: dict[str, Any],
 ) -> None:
-    """Single command entry point for every entity: local first, cloud fallback."""
     data = hass.data[DOMAIN][entry_id]
     hub = data.get("hub")
     device = hub.devices.get(serial) if hub else None
@@ -312,7 +322,7 @@ async def async_send_device_changes(
             _LOGGER.debug(
                 "Local send to %s failed, falling back to cloud: %s", serial, err
             )
-            
+
     api = data.get("api")
     if api is None:
         _LOGGER.warning(
@@ -347,7 +357,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_config_entry_device(
     hass: HomeAssistant, config_entry: ConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
-    """Support the Delete button on the device page in Home Assistant."""
     serial: int | None = None
     for domain, value in device_entry.identifiers:
         if domain == DOMAIN:
@@ -361,7 +370,6 @@ async def async_remove_config_entry_device(
 
     data = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
 
-    # Запоминаем имя устройства до удаления
     device_name: str | None = None
     if data is not None:
         dev = data.get("dev_by_serial", {}).pop(serial, None)
@@ -375,7 +383,6 @@ async def async_remove_config_entry_device(
     if device_name is None:
         device_name = device_entry.name_by_user or device_entry.name
 
-    # Помечаем устройство скрытым
     hidden = list(config_entry.options.get("hidden_devices", []))
     if str(serial) not in hidden:
         hidden.append(str(serial))
@@ -397,7 +404,6 @@ async def async_remove_config_entry_device(
 
 
 def _disable_legacy_raw_sensors(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Disable noisy raw sensors while preserving useful measurements."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.domain != "sensor" or "_" not in entity.unique_id:

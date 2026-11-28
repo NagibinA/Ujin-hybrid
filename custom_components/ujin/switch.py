@@ -76,7 +76,6 @@ async def async_setup_entry(
                     entities[unique_id] = ent
                     new_entities.append(ent)
 
-            # Контроллер протечки
             if LEAK_CONTROLLER_MODEL in model or LEAK_ALARM_KEY in signals:
                 unique_id = f"{dev['id']}_leak_reset"
                 if unique_id not in entities:
@@ -103,10 +102,67 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
 
 
-# ... Классы UjinSwitch, UjinChildLockSwitch, UjinPowerLossMemorySwitch без изменений ...
+class UjinSwitch(UjinEntity, SwitchEntity):
+    def __init__(self, coordinator, dev, hub, entry_id, signal, channel_name):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._signal = signal
+        self._attr_unique_id = f"{self._dev_id}_{signal}"
+        self._attr_name = channel_name or signal
+
+    @property
+    def is_on(self) -> bool:
+        return value_is_on(self._signals.get(self._signal, 0))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {self._signal: 1})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {self._signal: 0})
+
+
+class UjinChildLockSwitch(UjinEntity, SwitchEntity):
+    entity_kind = "child_lock"
+    _attr_translation_key = "child_lock"
+    _attr_icon = "mdi:lock"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, dev, hub, entry_id):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._attr_unique_id = f"{self._dev_id}_kid_bl_2"
+
+    @property
+    def is_on(self) -> bool:
+        return value_is_on(self._signals.get(CHILD_LOCK_KEY, 0))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {CHILD_LOCK_KEY: 1})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {CHILD_LOCK_KEY: 0})
+
+
+class UjinPowerLossMemorySwitch(UjinEntity, SwitchEntity):
+    entity_kind = "power_loss_memory"
+    _attr_translation_key = "power_loss_memory"
+    _attr_icon = "mdi:power-plug-battery"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, dev, hub, entry_id):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._attr_unique_id = f"{self._dev_id}_lkw_flag"
+
+    @property
+    def is_on(self) -> bool:
+        return value_is_on(self._signals.get(POWER_LOSS_MEMORY_KEY, 0))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {POWER_LOSS_MEMORY_KEY: 1})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {POWER_LOSS_MEMORY_KEY: 0})
+
 
 class UjinLeakResetSwitch(UjinEntity, SwitchEntity):
-    """Сброс тревоги (alarm=0)."""
     _attr_name = "Сброс тревоги"
     _attr_icon = "mdi:bell-off"
     _attr_entity_category = EntityCategory.CONFIG
@@ -120,17 +176,13 @@ class UjinLeakResetSwitch(UjinEntity, SwitchEntity):
         return value_is_on(self._signals.get(LEAK_ALARM_KEY, 0))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        # Включить тревогу мы не можем
         pass
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {LEAK_ALARM_KEY: 0}
-        )
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {LEAK_ALARM_KEY: 0})
 
 
 class UjinLeakBuzzerSwitch(UjinEntity, SwitchEntity):
-    """Зуммер тревоги (en-bz)."""
     _attr_name = "Зуммер тревоги"
     _attr_icon = "mdi:bullhorn"
     _attr_entity_category = EntityCategory.CONFIG
@@ -144,11 +196,7 @@ class UjinLeakBuzzerSwitch(UjinEntity, SwitchEntity):
         return value_is_on(self._signals.get(LEAK_BUZZER_KEY, 0))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {LEAK_BUZZER_KEY: 1}
-        )
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {LEAK_BUZZER_KEY: 1})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {LEAK_BUZZER_KEY: 0}
-        )
+        await async_send_device_changes(self.hass, self._entry_id, self._serial, {LEAK_BUZZER_KEY: 0})
