@@ -36,7 +36,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             email = user_input.get(CONF_EMAIL, "").strip()
-            
+
             # Если email пустой — создаем запись "Только локально"
             if not email:
                 return self.async_create_entry(
@@ -55,7 +55,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception as err:
                 _LOGGER.error("Failed to send auth code: %s", err)
                 errors["base"] = "cannot_connect"
-                
+
         return self.async_show_form(
             step_id="user",
             data_schema=STEP_USER_DATA_SCHEMA,
@@ -84,6 +84,72 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self._api_client.close()
         return self.async_show_form(
             step_id="code",
+            data_schema=STEP_CODE_DATA_SCHEMA,
+            errors=errors,
+            description_placeholders={"email": self._email or ""},
+        )
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Switch an existing entry between local-only and cloud."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            email = user_input.get(CONF_EMAIL, "").strip()
+
+            if not email:
+                # Возвращаемся в локальный режим; email/token сохраняем,
+                # чтобы облако можно было включить обратно без повторного reauth.
+                return self.async_update_reload_and_abort(
+                    self._get_reconfigure_entry(),
+                    data={
+                        **self._get_reconfigure_entry().data,
+                        "connection_mode": "local",
+                    },
+                    title="Ujin (Local Only)",
+                )
+
+            try:
+                self._email = email
+                self._api_client = UjinApiClient(email=self._email, session=None)
+                result = await self._api_client.send_auth_code()
+                if result.get("error") == 0:
+                    return await self.async_step_reconfigure_code()
+                errors["base"] = "cannot_send_code"
+            except Exception as err:
+                _LOGGER.error("Failed to send auth code: %s", err)
+                errors["base"] = "cannot_connect"
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=STEP_USER_DATA_SCHEMA,
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_code(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                if await self._api_client.verify_auth_code(user_input["code"]):
+                    entry = self._get_reconfigure_entry()
+                    await self._api_client.close()
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        data={
+                            **entry.data,
+                            "connection_mode": "cloud",
+                            CONF_EMAIL: self._email,
+                            "token": self._api_client._token,
+                        },
+                        title=f"Ujin ({self._email})",
+                    )
+                errors["base"] = "invalid_code"
+            except Exception as err:
+                _LOGGER.error("Failed to verify code: %s", err)
+                errors["base"] = "cannot_connect"
+            finally:
+                if self._api_client:
+                    await self._api_client.close()
+        return self.async_show_form(
+            step_id="reconfigure_code",
             data_schema=STEP_CODE_DATA_SCHEMA,
             errors=errors,
             description_placeholders={"email": self._email or ""},
@@ -130,21 +196,21 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Управление скрытыми устройствами."""
-        
+
         hidden_devices = self.config_entry.options.get("hidden_devices", [])
         hidden_names = self.config_entry.options.get("hidden_names", {})
 
         if user_input is not None:
             to_restore = user_input.get("devices_to_restore", [])
             new_hidden = [dev_id for dev_id in hidden_devices if dev_id not in to_restore]
-            
+
             # Очищаем имена для тех, кого вернули
             new_hidden_names = dict(hidden_names)
             for dev_id in to_restore:
                 new_hidden_names.pop(dev_id, None)
-                
+
             return self.async_create_entry(
-                title="", 
+                title="",
                 data={"hidden_devices": new_hidden, "hidden_names": new_hidden_names}
             )
 
