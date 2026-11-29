@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 import aiohttp
 from dataclasses import dataclass
@@ -99,6 +100,12 @@ class UjinApiClient:
             self._area_guid = self._area_guids[0]
             self._user_token = self._user_tokens.get(self._area_guid)
 
+    @property
+    def apartment_title(self) -> str | None:
+        if self._objects:
+            return self._objects[0].title
+        return None
+
     def _normalize_device(self, raw: dict) -> dict:
         signals = {}
         device_id = str(raw.get("id", ""))
@@ -123,12 +130,12 @@ class UjinApiClient:
                         for dev in room.get("devices", []):
                             if str(dev.get("sn")) == device_id and dev.get("signal_name") == "treg":
                                 signals["treg"] = dev.get("value")
-        
+
         signals["_device_name"] = raw.get("device_name") or raw.get("name")
         signals["_model"] = raw.get("model_title") or raw.get("model")
         signals["_status"] = raw.get("status")
         signals["_status_title"] = raw.get("status_title") or "Неизвестно"
-        
+
         mgmt = raw.get("management") or {}
         local_avail = (mgmt.get("local") or {}).get("available", False)
         remote_avail = (mgmt.get("remote") or {}).get("available", False)
@@ -137,7 +144,7 @@ class UjinApiClient:
             signals["_is_online"] = False
         else:
             signals["_is_online"] = bool(local_avail or remote_avail or raw_status == "ok")
-        
+
         room_data = raw.get("room") or {}
         raw["_room_name"] = room_data.get("title") if isinstance(room_data, dict) else None
         raw["signals"] = signals
@@ -166,7 +173,18 @@ class UjinApiClient:
         session = await self._get_session()
         token = self._user_tokens.get(area_guid) or self._token
         url = f"{self._base_url}{API_DEVICES_MAIN}"
-        params = {"token": token, "app": API_APP_PARAM, "platform": API_PLATFORM_PARAM, "co2": "1", "lang": "ru-RU", "area_guid": area_guid}
+        params = {
+            "token": token,
+            "app": API_APP_PARAM,
+            "platform": API_PLATFORM_PARAM,
+            "co2": "1",
+            "lang": "ru-RU",
+            "area_guid": area_guid,
+            # Nonce против кэширования: CDN/прокси ключует ответ по полному URL,
+            # и с одним и тем же набором параметров отдаёт устаревший снапшот
+            # внутри сессии. Уникальный параметр делает каждый запрос новым URL.
+            "uniq_id": f"{time.time_ns()}",
+        }
         async with session.get(url, params=params) as r:
             r.raise_for_status()
             data = await r.json()

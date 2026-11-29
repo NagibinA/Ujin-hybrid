@@ -27,7 +27,7 @@ from .hub import UjinHub
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "merged-11 (2026-11-29)"
+INTEGRATION_BUILD = "merged-14 (2026-11-29)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 
@@ -124,7 +124,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         dev["name"] = head.get("device_name") or dev.get("name") or f"UJIN {dev_id}"
         dev["_model"] = head.get("model") or dev.get("_model") or ""
         dev["_room_name"] = room.get("title") or dev.get("_room_name")
-        dev.setdefault("_area_name", "Ujin")
+        # Имя дома приходит из api.get_devices() (_area_name из профиля
+        # объектов). Пока его нет — дефолт "Ujin".
+        dev["_area_name"] = head.get("_area_name") or dev.get("_area_name") or "Ujin"
         dev["_is_online"] = head.get("status") == "ok"
         dev["_status_title"] = head.get("status_title") or ""
         dev["_area_guid"] = head.get("_area_guid") or dev.get("_area_guid")
@@ -133,11 +135,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         local_device = hub.devices.get(serial)
         for signal, value in _signals_from_entries(entries):
             if local_device is not None:
-                # Локальное значение важнее: не затираем то, что уже пришло по UDP.
-                if signal not in local_device.signals:
+                # Локальное значение важнее. Но облачные-only ключи
+                # (например, kvh-t1) обновляем при каждом опросе — иначе
+                # счётчик замрёт на первом засеянном значении.
+                if signal not in local_device.local_keys:
+                    if local_device.signals.get(signal) != value:
+                        _LOGGER.debug(
+                            "UJIN cloud update %s: %s: %s -> %s",
+                            serial,
+                            signal,
+                            local_device.signals.get(signal),
+                            value,
+                        )
                     local_device.signals[signal] = value
             else:
-                dev["signals"].setdefault(signal, value)
+                if dev["signals"].get(signal) != value:
+                    _LOGGER.debug(
+                        "UJIN cloud update %s (cloud-only): %s: %s -> %s",
+                        serial,
+                        signal,
+                        dev["signals"].get(signal),
+                        value,
+                    )
+                dev["signals"][signal] = value
         if local_device is not None:
             dev["signals"] = local_device.signals
         dev["_transport"] = _local_transport(serial)
@@ -179,6 +199,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         if api_client is not None:
             try:
+                # Облако кэширует список устройств внутри сессии: свежие значения
+                # приходят только после обновления объектов квартиры (такое же
+                # поведение наблюдалось при старте интеграции). Прокачиваем
+                # сессию перед каждым опросом. Если nonce в api.py решит
+                # проблему кэша — эту строку можно будет убрать.
+                await api_client._get_apartments()
                 cloud_devices = await api_client.get_devices()
             except TokenExpiredError:
                 entry.async_start_reauth(hass)
@@ -304,6 +330,24 @@ def _sync_registry(hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[s
         if model and device_entry.model != model:
             dev_reg.async_update_device(device_entry.id, model=model)
 
+        # Устройство могло быть зарегистрировано до первого облачного опроса
+        # (локальный старт раньше облака) и попало в зону по умолчанию "Ujin"
+        # без помещения. Переносим в рассчитанную зону. Старые зоны вида
+        # "Ujin - Прихожая" тоже переносим в "<дом> - Прихожая". Если
+        # пользователь перетащил устройство в свою зону — не трогаем.
+        current = (
+            area_reg.async_get_area(device_entry.area_id)
+            if device_entry.area_id
+            else None
+        )
+        if (
+            current is None
+            or current.name == "Ujin"
+            or current.name.startswith("Ujin - ")
+        ):
+            if device_entry.area_id != area.id:
+                dev_reg.async_update_device(device_entry.id, area_id=area.id)
+
 
 async def async_send_device_changes(
     hass: HomeAssistant,
@@ -413,7 +457,9 @@ def _disable_legacy_raw_sensors(hass: HomeAssistant, entry: ConfigEntry) -> None
             signal_name = signal_name[: -len("_sensor")]
         if signal_name == "transport":
             continue
-        if signal_name not in CURATED_SENSOR_KEYS:
+        # kvh-* — облачные виртуальные счётчики (controls.type == "graph"),
+        # для них сущность теперь создаётся осознанно (UjinMeterSensor).
+        if signal_name not in CURATED_SENSOR_KEYS and not signal_name.startswith("kvh-"):
             if entity.disabled_by is None:
                 registry.async_update_entity(
                     entity.entity_id,

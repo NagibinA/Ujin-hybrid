@@ -127,6 +127,10 @@ class UjinDevice:
     is_virtual: bool = False
     # Карты модулей контроллера: id -> код типа (из ext_mod).
     module_models: dict[int, int] = field(default_factory=dict)
+    # Ключи, реально приходящие по UDP от этого устройства. Нужны, чтобы
+    # облачные-only сигналы (например, kvh-t1) обновлялись при каждом
+    # опросе, а локально-подтверждённые не затирались облаком.
+    local_keys: set[str] = field(default_factory=set)
 
     def first_signal(self, keys: tuple[str, ...]) -> tuple[str | None, Any]:
         for key in keys:
@@ -356,6 +360,7 @@ class UjinHub:
 
         self._refresh_bindings(device, packet)
         device.signals.update(packet.signals)
+        device.local_keys.update(packet.signals.keys())
         device.last_seen = datetime.now(timezone.utc)
         device.last_available = True
 
@@ -374,6 +379,7 @@ class UjinHub:
                 # Дельта событий собственного сенсора контроллера (sn:0):
                 # int-sen/int-evt/rele-w/alarm относятся к самому контроллеру.
                 device.signals.update(sn_signals)
+                device.local_keys.update(sn_signals.keys())
                 if "int-sen" in sn_signals:
                     self._mirror_to_sensors(
                         device, sn_signals["int-sen"], sn_signals.get("int-evt")
@@ -384,6 +390,7 @@ class UjinHub:
             if sn_device is None:
                 sn_device = self._create_virtual_sensor(sn, device)
             sn_device.signals.update(sn_signals)
+            sn_device.local_keys.update(sn_signals.keys())
             sn_device.last_seen = datetime.now(timezone.utc)
             self._dispatch_updated(sn_device, force=self._wants_instant(sn_signals))
             # Событие сенсора (int-sen) зеркалим НА контроллер: его собственный
@@ -526,6 +533,7 @@ class UjinHub:
                         for key, value in device.signals.items()
                         if key in _PERSISTED_SIGNALS
                     },
+                    "local_keys": sorted(device.local_keys & _PERSISTED_SIGNALS),
                 }
             )
         await self._store.async_save(data)
@@ -549,5 +557,6 @@ class UjinHub:
             device.management_port = item.get("port") or DEFAULT_PORT
             device.is_virtual = bool(item.get("virtual"))
             device.signals = dict(item.get("signals") or {})
+            device.local_keys = set(item.get("local_keys") or [])
             self.devices[serial] = device
         _LOGGER.info("Restored %d UJIN local devices from storage", len(self.devices))

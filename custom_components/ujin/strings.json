@@ -77,7 +77,7 @@
     },
     "switch": {
       "child_lock": { "name": "Child lock" },
-      "power_loss_memory": { "name": "Power loss recovery" },
+      "power_loss_memory": { "name": "Disable channel state recovery after a power outage" },
       "leak_reset": { "name": "Alarm reset" },
       "leak_buzzer": { "name": "Alarm buzzer" }
     },
