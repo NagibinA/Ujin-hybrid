@@ -1,6 +1,7 @@
 """Valve platform for UJIN (open/close channels)."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.valve import (
@@ -9,14 +10,13 @@ from homeassistant.components.valve import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import async_send_device_changes
 from .const import (
-    DOMAIN, 
-    SIGNAL_DEVICE_ADDED, 
+    DOMAIN,
+    SIGNAL_DEVICE_ADDED,
     VALVE_KEYS,
     LEAK_CONTROLLER_MODEL,
     LEAK_VALVE_KEY,
@@ -24,6 +24,8 @@ from .const import (
 )
 from .entity import UjinEntity
 from .protocol import value_is_on
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -42,7 +44,7 @@ async def async_setup_entry(
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
             model = (dev.get("_model") or "").lower()
-            
+
             for key in VALVE_KEYS:
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_valve"
@@ -50,7 +52,7 @@ async def async_setup_entry(
                         ent = UjinValve(coordinator, dev, hub, entry.entry_id, key)
                         entities[unique_id] = ent
                         new_entities.append(ent)
-                        
+
             if LEAK_CONTROLLER_MODEL in model or LEAK_VALVE_KEY in signals:
                 unique_id = f"{dev['id']}_leak_valve"
                 if unique_id not in entities:
@@ -117,7 +119,19 @@ class UjinLeakValve(UjinEntity, ValveEntity):
 
     async def async_open_valve(self) -> None:
         if value_is_on(self._signals.get(LEAK_ALARM_KEY, 0)):
-            raise HomeAssistantError("Невозможно открыть кран: активна тревога протечки. Сначала сбросьте тревогу.")
+            # Двухшаговая логика, как на кнопках самого контроллера:
+            # первое «нажатие» снимает тревогу и не трогает кран.
+            # Контроллер при alarm=1 открытие игнорирует аппаратно, поэтому
+            # слать rele-w: 0 сейчас бессмысленно и небезопасно.
+            _LOGGER.info(
+                "UJIN %s: активна тревога протечки — первый тап снимает тревогу, "
+                "повторный тап откроет кран",
+                self._serial,
+            )
+            await async_send_device_changes(
+                self.hass, self._entry_id, self._serial, {LEAK_ALARM_KEY: 0}
+            )
+            return
         await async_send_device_changes(
             self.hass, self._entry_id, self._serial, {LEAK_VALVE_KEY: 0}
         )

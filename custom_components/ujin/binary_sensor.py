@@ -14,9 +14,9 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    DOMAIN, 
-    LEAK_KEYS, 
-    MOTION_KEYS, 
+    DOMAIN,
+    LEAK_KEYS,
+    MOTION_KEYS,
     SIGNAL_DEVICE_ADDED,
     LEAK_CONTROLLER_MODEL,
     LEAK_ALARM_KEY,
@@ -42,21 +42,25 @@ async def async_setup_entry(
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
             model = (dev.get("_model") or "").lower()
-            
+
             unique_id = f"{dev['id']}_connectivity"
             if unique_id not in entities:
                 ent = UjinConnectivitySensor(coordinator, dev, hub, entry.entry_id)
                 entities[unique_id] = ent
                 new_entities.append(ent)
-                
+
             for key in LEAK_KEYS:
+                # На контроллере протечки int-sen уже представлен отдельной
+                # сущностью UjinLeakIntSensor — не создаём дубликат.
+                if key == LEAK_SENSOR_KEY and LEAK_CONTROLLER_MODEL in model:
+                    continue
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_leak"
                     if unique_id not in entities:
                         ent = UjinLeakSensor(coordinator, dev, hub, entry.entry_id, key)
                         entities[unique_id] = ent
                         new_entities.append(ent)
-                        
+
             for key in MOTION_KEYS:
                 if key in signals:
                     unique_id = f"{dev['id']}_{key}_motion"
@@ -64,20 +68,20 @@ async def async_setup_entry(
                         ent = UjinMotionSensor(coordinator, dev, hub, entry.entry_id, key)
                         entities[unique_id] = ent
                         new_entities.append(ent)
-                        
+
             if LEAK_CONTROLLER_MODEL in model or LEAK_ALARM_KEY in signals:
                 unique_id = f"{dev['id']}_leak_alarm"
                 if unique_id not in entities:
                     ent = UjinLeakAlarmSensor(coordinator, dev, hub, entry.entry_id)
                     entities[unique_id] = ent
                     new_entities.append(ent)
-                    
+
                 unique_id = f"{dev['id']}_leak_int"
                 if unique_id not in entities:
                     ent = UjinLeakIntSensor(coordinator, dev, hub, entry.entry_id)
                     entities[unique_id] = ent
                     new_entities.append(ent)
-                    
+
         if new_entities:
             async_add_entities(new_entities)
 

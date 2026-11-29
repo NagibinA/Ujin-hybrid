@@ -18,6 +18,7 @@ from .const import (
     RELAY_KEYS,
     SIGNAL_DEVICE_ADDED,
     LEAK_CONTROLLER_MODEL,
+    LEAK_VALVE_KEY,
     LEAK_ALARM_KEY,
     LEAK_BUZZER_KEY,
 )
@@ -27,10 +28,16 @@ from .protocol import value_is_on
 
 def _switch_channels(dev: dict[str, Any]) -> list[tuple[str, str | None]]:
     channels: dict[str, str | None] = {}
+    model = (dev.get("_model") or "").lower()
     for entry in dev.get("entries", []):
         controls = entry.get("controls") or []
         if controls and controls[0].get("type") == "switch":
-            channels[entry["signal"]] = entry.get("name")
+            signal = entry["signal"]
+            # На контроллере протечки rele-w уже представлен сущностью-клапаном;
+            # общий свитч из облака дублирует его с инверсией (ON = закрыт) — не создаём.
+            if LEAK_CONTROLLER_MODEL in model and signal == LEAK_VALVE_KEY:
+                continue
+            channels[signal] = entry.get("name")
     if dev.get("_transport") == "local":
         for key in RELAY_KEYS:
             if key in dev.get("signals", {}):
@@ -54,21 +61,21 @@ async def async_setup_entry(
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
             model = (dev.get("_model") or "").lower()
-            
+
             for signal, channel_name in _switch_channels(dev):
                 unique_id = f"{dev['id']}_{signal}"
                 if unique_id not in entities:
                     ent = UjinSwitch(coordinator, dev, hub, entry.entry_id, signal, channel_name)
                     entities[unique_id] = ent
                     new_entities.append(ent)
-                    
+
             if CHILD_LOCK_KEY in signals:
                 unique_id = f"{dev['id']}_kid_bl_2"
                 if unique_id not in entities:
                     ent = UjinChildLockSwitch(coordinator, dev, hub, entry.entry_id)
                     entities[unique_id] = ent
                     new_entities.append(ent)
-                    
+
             if POWER_LOSS_MEMORY_KEY in signals:
                 unique_id = f"{dev['id']}_lkw_flag"
                 if unique_id not in entities:
@@ -82,7 +89,7 @@ async def async_setup_entry(
                     ent = UjinLeakResetSwitch(coordinator, dev, hub, entry.entry_id)
                     entities[unique_id] = ent
                     new_entities.append(ent)
-                    
+
                 if LEAK_BUZZER_KEY in signals:
                     unique_id = f"{dev['id']}_leak_buzzer"
                     if unique_id not in entities:

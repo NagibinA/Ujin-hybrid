@@ -44,6 +44,7 @@ from .protocol import (
     build_management_command,
     is_recent,
     parse_packet,
+    value_is_on,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -364,12 +365,8 @@ class UjinHub:
 
         # Полный статус тоже может нести состояние сенсора — зеркалим на датчики.
         if "int-sen" in packet.signals:
-            self._mirror_leak_state(
-                device,
-                {
-                    "int-sen": packet.signals["int-sen"],
-                    "int-evt": packet.signals.get("int-evt"),
-                },
+            self._mirror_to_sensors(
+                device, packet.signals["int-sen"], packet.signals.get("int-evt")
             )
 
         for sn, sn_signals in packet.sensor_updates.items():
@@ -377,17 +374,24 @@ class UjinHub:
                 # Дельта событий собственного сенсора контроллера (sn:0):
                 # int-sen/int-evt/rele-w/alarm относятся к самому контроллеру.
                 device.signals.update(sn_signals)
-                self._mirror_leak_state(device, sn_signals)
+                if "int-sen" in sn_signals:
+                    self._mirror_to_sensors(
+                        device, sn_signals["int-sen"], sn_signals.get("int-evt")
+                    )
                 self._dispatch_updated(device, force=self._wants_instant(sn_signals))
                 continue
             sn_device = self.devices.get(sn)
             if sn_device is None:
-                # Датчик сам не шлёт UDP — создаём виртуальное устройство
-                # по факту первой дельты контроллера.
                 sn_device = self._create_virtual_sensor(sn, device)
             sn_device.signals.update(sn_signals)
             sn_device.last_seen = datetime.now(timezone.utc)
             self._dispatch_updated(sn_device, force=self._wants_instant(sn_signals))
+            # Событие сенсора (int-sen) зеркалим НА контроллер: его собственный
+            # "Датчик протечки" и правила тревоги читают int-sen у себя.
+            if "int-sen" in sn_signals:
+                self._mirror_to_controller(
+                    device, sn_device, sn_signals["int-sen"], sn_signals.get("int-evt")
+                )
 
         for key in IR_RAW_KEYS:
             if key in packet.signals:
@@ -419,26 +423,46 @@ class UjinHub:
         async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, sn)
         return sn_device
 
-    def _mirror_leak_state(
-        self, controller: UjinDevice, sn_signals: dict[str, Any]
+    def _mirror_to_sensors(
+        self, controller: UjinDevice, int_sen: Any, int_evt: Any | None
     ) -> None:
-        """Пробрасывает состояние протечки с контроллера на его датчики.
-
-        Событие приходит в дельте со sn:0 (собственный канал контроллера),
-        но физически это состояние привязанного датчика. Без зеркала датчик
-        в HA останется на облачном int-sen: 0.
-        """
-        if "int-sen" not in sn_signals:
-            return
+        """int-sen из блока контроллера (sn:0 или полный статус) — на все датчики."""
         for sn in list(controller.module_models):
             sn_device = self.devices.get(sn)
             if sn_device is None:
                 sn_device = self._create_virtual_sensor(sn, controller)
-            sn_device.signals["int-sen"] = sn_signals["int-sen"]
-            if (evt := sn_signals.get("int-evt")) is not None:
-                sn_device.signals["int-evt"] = evt
+            sn_device.signals["int-sen"] = int_sen
+            if int_evt is not None:
+                sn_device.signals["int-evt"] = int_evt
             sn_device.last_seen = datetime.now(timezone.utc)
             self._dispatch_updated(sn_device, force=True)
+
+    def _mirror_to_controller(
+        self,
+        controller: UjinDevice,
+        sensor: UjinDevice,
+        int_sen: Any,
+        int_evt: Any | None,
+    ) -> None:
+        """int-sen из дельты сенсора (sn=<id>) — на контроллер.
+
+        Контроллер ретранслирует состояние сенсора, но его собственные сигналы
+        без этого зеркала остаются без int-sen, и сущность на карточке
+        контроллера не шевелится. Агрегация по нескольким сенсорам: ON, если
+        сработал хотя бы один; сброс — когда все сухие.
+        """
+        new_state = value_is_on(int_sen)
+        if new_state:
+            controller.signals["int-sen"] = 1
+        elif not any(
+            value_is_on(self.devices.get(sn).signals.get("int-sen", 0))
+            for sn in controller.module_models
+            if sn != sensor.serial and sn in self.devices
+        ):
+            controller.signals["int-sen"] = 0
+        if int_evt is not None:
+            controller.signals["int-evt"] = int_evt
+        self._dispatch_updated(controller, force=True)
 
     # ------------- dispatch -------------
 
