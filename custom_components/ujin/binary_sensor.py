@@ -1,4 +1,4 @@
-"""Binary sensor platform for Ujin Smart Home (connectivity, leaks, motion)."""
+"""Binary sensor platform for Ujin Smart Home."""
 from __future__ import annotations
 
 from typing import Any
@@ -13,16 +13,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    DOMAIN,
-    LEAK_KEYS,
-    MOTION_KEYS,
-    SIGNAL_DEVICE_ADDED,
-    LEAK_CONTROLLER_MODEL,
-    LEAK_ALARM_KEY,
-    LEAK_SENSOR_KEY,
-)
+from .const import DOMAIN, SIGNAL_DEVICE_ADDED
 from .entity import UjinEntity
+from .manifest_entities import is_known_model, manifest_specs
 from .protocol import value_is_on
 
 
@@ -38,49 +31,35 @@ async def async_setup_entry(
 
     @callback
     def add_device_entities() -> None:
+        hass.loop.call_soon_threadsafe(
+            hass.async_create_task, _async_add_device_entities()
+        )
+
+    async def _async_add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
-            signals = dev.get("signals", {})
-            model = (dev.get("_model") or "").lower()
-
             unique_id = f"{dev['id']}_connectivity"
             if unique_id not in entities:
                 ent = UjinConnectivitySensor(coordinator, dev, hub, entry.entry_id)
                 entities[unique_id] = ent
                 new_entities.append(ent)
 
-            for key in LEAK_KEYS:
-                # На контроллере протечки int-sen уже представлен отдельной
-                # сущностью UjinLeakIntSensor — не создаём дубликат.
-                if key == LEAK_SENSOR_KEY and LEAK_CONTROLLER_MODEL in model:
+            if not is_known_model(dev.get("_model")):
+                continue
+
+            for spec in manifest_specs(dev, "binary_sensors"):
+                if spec.unique_id in entities:
                     continue
-                if key in signals:
-                    unique_id = f"{dev['id']}_{key}_leak"
-                    if unique_id not in entities:
-                        ent = UjinLeakSensor(coordinator, dev, hub, entry.entry_id, key)
-                        entities[unique_id] = ent
-                        new_entities.append(ent)
-
-            for key in MOTION_KEYS:
-                if key in signals:
-                    unique_id = f"{dev['id']}_{key}_motion"
-                    if unique_id not in entities:
-                        ent = UjinMotionSensor(coordinator, dev, hub, entry.entry_id, key)
-                        entities[unique_id] = ent
-                        new_entities.append(ent)
-
-            if LEAK_CONTROLLER_MODEL in model or LEAK_ALARM_KEY in signals:
-                unique_id = f"{dev['id']}_leak_alarm"
-                if unique_id not in entities:
-                    ent = UjinLeakAlarmSensor(coordinator, dev, hub, entry.entry_id)
-                    entities[unique_id] = ent
-                    new_entities.append(ent)
-
-                unique_id = f"{dev['id']}_leak_int"
-                if unique_id not in entities:
-                    ent = UjinLeakIntSensor(coordinator, dev, hub, entry.entry_id)
-                    entities[unique_id] = ent
-                    new_entities.append(ent)
+                dev_class = (
+                    getattr(BinarySensorDeviceClass, spec.device_class)
+                    if spec.device_class else None
+                )
+                ent = UjinManifestInput(
+                    coordinator, dev, hub, entry.entry_id, spec,
+                    device_class=dev_class,
+                )
+                entities[spec.unique_id] = ent
+                new_entities.append(ent)
 
         if new_entities:
             async_add_entities(new_entities)
@@ -99,62 +78,38 @@ class UjinConnectivitySensor(UjinEntity, BinarySensorEntity):
     _attr_name = "Статус"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    def __init__(self, coordinator, dev, hub, entry_id: str) -> None:
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._attr_unique_id = f"{self._dev_id}_connectivity"
+
     @property
     def is_on(self) -> bool:
         return self.available
 
 
-class UjinLeakSensor(UjinEntity, BinarySensorEntity):
-    _attr_device_class = BinarySensorDeviceClass.MOISTURE
-    _attr_name = None
-
-    def __init__(self, coordinator, dev, hub, entry_id, signal_key):
+class UjinManifestInput(UjinEntity, BinarySensorEntity):
+    def __init__(self, coordinator, dev, hub, entry_id, spec, device_class=None):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal_key = signal_key
-        self._attr_unique_id = f"{self._dev_id}_{signal_key}_leak"
+        self._signal_key = spec.signal
+        self._inv_key = spec.inverted_by
+        self._attr_unique_id = spec.unique_id
+        if spec.translation_key:
+            self._attr_translation_key = spec.translation_key
+        if device_class is not None:
+            self._attr_device_class = device_class
+        if spec.icon:
+            self._attr_icon = spec.icon
+
+    def _live_signal(self, key: str) -> Any:
+        if self._hub is not None:
+            local = self._hub.devices.get(self._serial)
+            if local is not None and key in local.signals:
+                return local.signals[key]
+        return self._signals.get(key)
 
     @property
-    def is_on(self) -> bool:
-        return value_is_on(self._signals.get(self._signal_key, 0))
-
-
-class UjinMotionSensor(UjinEntity, BinarySensorEntity):
-    _attr_device_class = BinarySensorDeviceClass.MOTION
-    _attr_name = "Движение"
-
-    def __init__(self, coordinator, dev, hub, entry_id, signal_key):
-        super().__init__(coordinator, dev, hub, entry_id)
-        self._signal_key = signal_key
-        self._attr_unique_id = f"{self._dev_id}_{signal_key}_motion"
-
-    @property
-    def is_on(self) -> bool:
-        return value_is_on(self._signals.get(self._signal_key, 0))
-
-
-class UjinLeakAlarmSensor(UjinEntity, BinarySensorEntity):
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_name = "Тревога протечки"
-    _attr_icon = "mdi:water-alert"
-
-    def __init__(self, coordinator, dev, hub, entry_id):
-        super().__init__(coordinator, dev, hub, entry_id)
-        self._attr_unique_id = f"{self._dev_id}_leak_alarm"
-
-    @property
-    def is_on(self) -> bool:
-        return value_is_on(self._signals.get(LEAK_ALARM_KEY, 0))
-
-
-class UjinLeakIntSensor(UjinEntity, BinarySensorEntity):
-    _attr_device_class = BinarySensorDeviceClass.MOISTURE
-    _attr_name = "Датчик протечки"
-    _attr_icon = "mdi:water"
-
-    def __init__(self, coordinator, dev, hub, entry_id):
-        super().__init__(coordinator, dev, hub, entry_id)
-        self._attr_unique_id = f"{self._dev_id}_leak_int"
-
-    @property
-    def is_on(self) -> bool:
-        return value_is_on(self._signals.get(LEAK_SENSOR_KEY, 0))
+    def is_on(self) -> bool | None:
+        raw = self._live_signal(self._signal_key)
+        if raw is None:
+            return None
+        return value_is_on(raw)

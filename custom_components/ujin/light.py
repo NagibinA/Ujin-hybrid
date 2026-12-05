@@ -1,4 +1,4 @@
-"""Light platform for UJIN dimmers (local and cloud)."""
+"""Light platform for UJIN dimmers (manifest only)."""
 from __future__ import annotations
 
 from typing import Any
@@ -17,8 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import async_send_device_changes
 from .const import DOMAIN, SIGNAL_DEVICE_ADDED
 from .entity import UjinEntity
-
-DIMMER_BRIGHTNESS_KEYS = ("br", "br1", "br2")
+from .manifest_entities import is_known_model, manifest_specs
 
 
 def _to_int(value: Any) -> int:
@@ -26,22 +25,6 @@ def _to_int(value: Any) -> int:
         return int(float(value))
     except (TypeError, ValueError):
         return 0
-
-
-def _light_channels(dev: dict[str, Any]) -> list[tuple[str, str | None]]:
-    """Brightness channels: cloud brightness controls plus local dimmer keys."""
-    channels: dict[str, str | None] = {}
-    for entry in dev.get("entries", []):
-        controls = entry.get("controls") or []
-        if controls and controls[0].get("type") == "brightness":
-            channels[entry["signal"]] = entry.get("name")
-    if dev.get("_transport") == "local":
-        signals = dev.get("signals", {})
-        if any(key in signals for key in DIMMER_BRIGHTNESS_KEYS):
-            for key in DIMMER_BRIGHTNESS_KEYS:
-                if key in signals:
-                    channels.setdefault(key, None)
-    return list(channels.items())
 
 
 async def async_setup_entry(
@@ -52,21 +35,30 @@ async def async_setup_entry(
     data = hass.data[DOMAIN][entry.entry_id]
     coordinator = data["coordinator"]
     hub = data.get("hub")
-    entities: dict[str, UjinDimmerLight] = {}
+    entities: dict[str, Any] = {}
 
     @callback
     def add_device_entities() -> None:
+        hass.loop.call_soon_threadsafe(
+            hass.async_create_task, _async_add_device_entities()
+        )
+
+    async def _async_add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
-            for signal, channel_name in _light_channels(dev):
-                unique_id = f"{dev['id']}_{signal}_light"
-                if unique_id in entities:
+            if not is_known_model(dev.get("_model")):
+                continue
+
+            for spec in manifest_specs(dev, "lights"):
+                if spec.unique_id in entities:
                     continue
+                
                 ent = UjinDimmerLight(
-                    coordinator, dev, hub, entry.entry_id, signal, channel_name
+                    coordinator, dev, hub, entry.entry_id, spec,
                 )
-                entities[unique_id] = ent
+                entities[spec.unique_id] = ent
                 new_entities.append(ent)
+
         if new_entities:
             async_add_entities(new_entities)
 
@@ -80,7 +72,7 @@ async def async_setup_entry(
 
 
 class UjinDimmerLight(UjinEntity, LightEntity):
-    """One dimmer channel. Brightness is stored by the device, 0-100 scale."""
+    """Один канал диммера (lamp_a1 / lamp_a2)."""
 
     def __init__(
         self,
@@ -88,13 +80,32 @@ class UjinDimmerLight(UjinEntity, LightEntity):
         dev: dict[str, Any],
         hub,
         entry_id: str,
-        signal: str,
-        channel_name: str | None,
+        spec: Any,
     ) -> None:
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal = signal
-        self._attr_unique_id = f"{self._dev_id}_{signal}_light"
-        self._attr_name = channel_name or f"Light {signal}"
+        self._signal = spec.signal
+        self._max_key = spec.brightness_max_key
+        
+        self._attr_unique_id = spec.unique_id
+        
+        if spec.name:
+            self._attr_name = spec.name
+        elif spec.translation_key:
+            self._attr_translation_key = spec.translation_key
+        else:
+            self._attr_name = f"Light {self._signal}"
+            
+        if spec.icon:
+            self._attr_icon = spec.icon
+
+    @property
+    def _max_value(self) -> int:
+        """Максимальное значение яркости (обычно 100)."""
+        if self._max_key:
+            val = _to_int(self._signals.get(self._max_key))
+            if val > 0:
+                return val
+        return 100
 
     @property
     def supported_color_modes(self) -> set[ColorMode]:
@@ -102,6 +113,13 @@ class UjinDimmerLight(UjinEntity, LightEntity):
         if all(key in signals for key in ("r", "g", "b")):
             return {ColorMode.RGB}
         return {ColorMode.BRIGHTNESS}
+
+    @property
+    def color_mode(self) -> ColorMode:
+        signals = self._signals
+        if all(key in signals for key in ("r", "g", "b")):
+            return ColorMode.RGB
+        return ColorMode.BRIGHTNESS
 
     @property
     def is_on(self) -> bool:
@@ -112,7 +130,7 @@ class UjinDimmerLight(UjinEntity, LightEntity):
         value = _to_int(self._signals.get(self._signal, 0))
         if value <= 0:
             return 0
-        return max(1, min(255, round(value * 2.55)))
+        return max(1, min(255, round((value / self._max_value) * 255)))
 
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
@@ -128,13 +146,16 @@ class UjinDimmerLight(UjinEntity, LightEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         changes: dict[str, Any] = {}
         if kwargs.get(ATTR_BRIGHTNESS) is not None:
-            changes[self._signal] = max(1, round(kwargs[ATTR_BRIGHTNESS] / 2.55))
+            br = kwargs[ATTR_BRIGHTNESS]
+            changes[self._signal] = max(1, round((br / 255) * self._max_value))
         else:
             current = _to_int(self._signals.get(self._signal, 0))
-            changes[self._signal] = current if current > 0 else 100
+            changes[self._signal] = current if current > 0 else self._max_value
+            
         rgb = kwargs.get(ATTR_RGB_COLOR)
-        if rgb and self.supported_color_modes == {ColorMode.RGB}:
+        if rgb and ColorMode.RGB in self.supported_color_modes:
             changes.update({"r": rgb[0], "g": rgb[1], "b": rgb[2]})
+            
         await async_send_device_changes(
             self.hass, self._entry_id, self._serial, changes
         )

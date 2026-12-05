@@ -1,5 +1,4 @@
 """Pure protocol helpers for local UJIN UDP."""
-
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -56,6 +55,7 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
         return None
     if not isinstance(decoded, dict):
         return None
+
     envelope = decoded.get("header", decoded)
     body = envelope.get("body", envelope)
     serial_raw = body.get("id", envelope.get("id", decoded.get("id")))
@@ -65,20 +65,30 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
         serial = int(serial_raw)
     except (TypeError, ValueError):
         return None
+
     model = str(body.get("devName") or body.get("model") or "UJIN device")
+
     raw_data = decoded.get("data") if "data" in decoded else envelope.get("data")
     if raw_data is None and isinstance(body, dict):
         raw_data = body.get("data")
-    
-    signals = {}
-    sensor_updates = {}
-    
+
+    signals: dict[str, Any] = {}
+    sensor_updates: dict[int, dict[str, Any]] = {}
+
     if isinstance(raw_data, list):
         for item in raw_data:
             if isinstance(item, dict) and "sn" in item:
-                sn = int(item["sn"])
+                # P2: битый sn не должен убивать весь пакет.
+                try:
+                    sn = int(item["sn"])
+                except (TypeError, ValueError):
+                    continue
                 sn_data = {k: v for k, v in item.items() if k != "sn"}
                 sensor_updates[sn] = _flatten(sn_data)
+                
+                # КОСТЫЛЬ: принудительно вытаскиваем irraw из данных
+                if "irraw" in item:
+                    signals["irraw"] = item["irraw"]
             else:
                 signals.update(_flatten(item))
     else:
@@ -89,7 +99,7 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
     )
     token = str(token_raw) if token_raw else None
     unique_id = body.get("uniq_id") or envelope.get("uniq_id")
-    
+
     return ParsedPacket(
         serial=serial,
         model=model,
@@ -104,7 +114,12 @@ def parse_packet(payload: bytes | str) -> ParsedPacket | None:
 def build_management_command(
     serial: int, token: str, unique_id: int, changes: dict[str, Any]
 ) -> bytes:
-    command = {"command": "management", "id": serial, "uniq_id": unique_id, "token": token}
+    command = {
+        "command": "management",
+        "id": serial,
+        "uniq_id": unique_id,
+        "token": token,
+    }
     command.update(changes)
     return json.dumps(command, separators=(",", ":")).encode()
 
@@ -116,7 +131,6 @@ def is_recent(moment: datetime | None, timeout_seconds: float) -> bool:
 
 
 def value_is_on(value: Any) -> bool:
-    """Универсальная трактовка «включено» для значений сигналов."""
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
@@ -131,7 +145,6 @@ def whole_degree(
     minimum: float | None = None,
     maximum: float | None = None,
 ) -> int | None:
-    """Округление температуры до целого градуса с опциональным клиппингом."""
     try:
         number = int(round(float(value)))
     except (TypeError, ValueError):

@@ -1,5 +1,4 @@
 """Raw IR decoder for UJIN irraw arrays (NEC / Samsung / Samsung36)."""
-
 from __future__ import annotations
 
 import logging
@@ -8,17 +7,15 @@ from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
-
 @dataclass(slots=True)
 class DecodedIr:
     """Decoded IR command."""
-
-    protocol: str          # "NEC", "Samsung", "Samsung36", "Unknown"
-    address: int | None    # 8-bit (NEC) or 16-bit (Samsung36)
-    command: int | None    # 8-bit (NEC) or 16-bit (Samsung36)
-    data: int | None       # полное 32-bit (Samsung) или None
-    bits: int              # реальное число бит
-    raw: list[int]         # исходный массив
+    protocol: str
+    address: int | None
+    command: int | None
+    data: int | None
+    bits: int
+    raw: list[int]
 
     def as_text(self) -> str:
         if self.protocol == "Samsung":
@@ -41,7 +38,6 @@ class DecodedIr:
 
 
 def _normalize(raw: list[int]) -> list[int]:
-    """Приводим массив к списку положительных int, отбрасываем мусор."""
     out: list[int] = []
     for value in raw:
         if not isinstance(value, (int, float)):
@@ -54,11 +50,6 @@ def _normalize(raw: list[int]) -> list[int]:
 
 
 def _split_pulses(raw: list[int]) -> tuple[list[int], list[int]]:
-    """Разделяем на несущие (odd) и паузы (even).
-
-    UJIN irraw — чередование: [carrier, space, carrier, space, ...].
-    Первый элемент (36000) — маркер, его пропускаем.
-    """
     body = raw[1:] if len(raw) > 1 else raw
     carriers = body[0::2]
     spaces = body[1::2]
@@ -77,11 +68,6 @@ def _median(values: list[int]) -> float:
 
 
 def _decode_bits(spaces: list[int]) -> list[int]:
-    """Классифицируем паузы как 0 (короткая) или 1 (длинная).
-
-    Порог — середина между медианой коротких и медианой длинных.
-    Устойчиво к тикам и мкс.
-    """
     if len(spaces) < 4:
         return []
     med = _median(spaces)
@@ -94,7 +80,6 @@ def _decode_bits(spaces: list[int]) -> list[int]:
 
 
 def _bits_to_bytes(bits: list[int]) -> bytes:
-    """NEC/Samsung передают LSB first. Собираем байты."""
     if len(bits) % 8 != 0:
         return b""
     out = bytearray()
@@ -107,7 +92,6 @@ def _bits_to_bytes(bits: list[int]) -> bytes:
 
 
 def _check_nec(data: bytes) -> tuple[int, int] | None:
-    """NEC: addr, ~addr, cmd, ~cmd (все 8-битные, LSB first)."""
     if len(data) != 4:
         return None
     addr, addr_inv, cmd, cmd_inv = data
@@ -119,7 +103,6 @@ def _check_nec(data: bytes) -> tuple[int, int] | None:
 
 
 def _check_samsung(data: bytes) -> tuple[int, int] | None:
-    """Samsung: addr_low, addr_high, cmd, ~cmd."""
     if len(data) != 4:
         return None
     addr_low, addr_high, cmd, cmd_inv = data
@@ -130,7 +113,6 @@ def _check_samsung(data: bytes) -> tuple[int, int] | None:
 
 
 def _check_samsung36(data: bytes) -> tuple[int, int] | None:
-    """Samsung36: 16-bit address + 16-bit command, без инверсии."""
     if len(data) != 4:
         return None
     addr_low, addr_high, cmd_low, cmd_high = data
@@ -138,7 +120,6 @@ def _check_samsung36(data: bytes) -> tuple[int, int] | None:
 
 
 def decode_irraw(raw: Any) -> DecodedIr | None:
-    """Главная точка входа: принимает irraw, возвращает DecodedIr или None."""
     if not isinstance(raw, list) or len(raw) < 8:
         return None
     normalized = _normalize(raw)
@@ -163,7 +144,6 @@ def decode_irraw(raw: Any) -> DecodedIr | None:
     nec = _check_nec(data)
     if nec is not None:
         addr, cmd = nec
-        _LOGGER.debug("Decoded NEC: addr=0x%02X cmd=0x%02X", addr, cmd)
         return DecodedIr(
             protocol="NEC",
             address=addr,
@@ -176,7 +156,6 @@ def decode_irraw(raw: Any) -> DecodedIr | None:
     samsung = _check_samsung(data)
     if samsung is not None:
         addr, cmd = samsung
-        _LOGGER.debug("Decoded Samsung: addr=0x%04X cmd=0x%02X", addr, cmd)
         return DecodedIr(
             protocol="Samsung",
             address=addr,
@@ -189,7 +168,6 @@ def decode_irraw(raw: Any) -> DecodedIr | None:
     samsung36 = _check_samsung36(data)
     if samsung36 is not None:
         addr, cmd = samsung36
-        _LOGGER.debug("Decoded Samsung36: addr=0x%04X cmd=0x%04X", addr, cmd)
         return DecodedIr(
             protocol="Samsung36",
             address=addr,
@@ -199,7 +177,8 @@ def decode_irraw(raw: Any) -> DecodedIr | None:
             raw=list(raw),
         )
 
-    _LOGGER.debug("Unknown IR protocol, raw bits: %s", bits)
+    # Если протокол не распознан, всё равно возвращаем Unknown,
+    # чтобы событие сработало (с сырым массивом).
     return DecodedIr(
         protocol="Unknown",
         address=None,

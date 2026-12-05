@@ -21,7 +21,6 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# Делаем email необязательным для поддержки локального режима
 STEP_USER_DATA_SCHEMA = vol.Schema({vol.Optional(CONF_EMAIL, default=""): cv.string})
 STEP_CODE_DATA_SCHEMA = vol.Schema({vol.Required("code"): cv.string})
 
@@ -38,14 +37,12 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = user_input.get(CONF_EMAIL, "").strip()
 
-            # Если email пустой — создаем запись "Только локально"
             if not email:
                 return self.async_create_entry(
                     title="Ujin (Local Only)",
                     data={"connection_mode": "local"},
                 )
 
-            # Если email заполнен — идем по облачному пути
             try:
                 self._email = email
                 self._api_client = UjinApiClient(email=self._email, session=None)
@@ -91,22 +88,17 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Switch an existing entry between local-only and cloud."""
+        """Переключение между local-only и cloud."""
         errors: dict[str, str] = {}
         if user_input is not None:
             email = user_input.get(CONF_EMAIL, "").strip()
 
             if not email:
-                # Возвращаемся в локальный режим: облако-only устройства
-                # прячем, email/token сохраняем для обратного переключения.
                 entry = self._get_reconfigure_entry()
                 self._hide_cloud_only_devices(entry)
                 return self.async_update_reload_and_abort(
                     entry,
-                    data={
-                        **entry.data,
-                        "connection_mode": "local",
-                    },
+                    data={**entry.data, "connection_mode": "local"},
                     title="Ujin (Local Only)",
                 )
 
@@ -168,7 +160,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         dev_by_serial = data.get("dev_by_serial", {})
 
         cloud_only: list[str] = []
-        for serial, dev in dev_by_serial.items():
+        for serial, _dev in dev_by_serial.items():
             if hub is None or hub.devices.get(serial) is None:
                 cloud_only.append(str(serial))
         if not cloud_only:
@@ -186,7 +178,6 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             auto.append(dev_id)
             name = dev_by_serial[int(dev_id)].get("name")
             names[dev_id] = f"{name} ({dev_id})" if name else f"Устройство {dev_id}"
-            # Убираем карточку устройства из реестра, как при ручном удалении
             for device_entry in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
                 if (DOMAIN, dev_id) in device_entry.identifiers:
                     dev_reg.async_remove_device(device_entry.id)
@@ -258,43 +249,47 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class UjinOptionsFlow(config_entries.OptionsFlow):
-    """Настройки интеграции (возврат скрытых устройств)."""
+    """Настройки интеграции: меню действий (возврат устройств / имена из облака)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Управление скрытыми устройствами."""
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["restore_devices", "update_names"],
+        )
 
+    async def async_step_restore_devices(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Возврат скрытых устройств в HA."""
         hidden_devices = self.config_entry.options.get("hidden_devices", [])
         hidden_names = self.config_entry.options.get("hidden_names", {})
 
         if user_input is not None:
             to_restore = user_input.get("devices_to_restore", [])
-            new_hidden = [dev_id for dev_id in hidden_devices if dev_id not in to_restore]
-
-            # Очищаем имена для тех, кого вернули
-            new_hidden_names = dict(hidden_names)
-            for dev_id in to_restore:
-                new_hidden_names.pop(dev_id, None)
-
+            new_hidden = [d for d in hidden_devices if d not in to_restore]
+            new_names = dict(hidden_names)
+            for d in to_restore:
+                new_names.pop(d, None)
             return self.async_create_entry(
                 title="",
-                data={"hidden_devices": new_hidden, "hidden_names": new_hidden_names}
+                data={
+                    **self.config_entry.options,
+                    "hidden_devices": new_hidden,
+                    "hidden_names": new_names,
+                },
             )
 
         if not hidden_devices:
             return self.async_show_form(
-                step_id="init",
+                step_id="restore_devices",
                 data_schema=vol.Schema({}),
                 description_placeholders={"info": "Нет скрытых устройств."},
             )
 
-        options_list = []
-        for dev_id in hidden_devices:
-            # Берем сохраненное имя, если его нет — фоллбэк
-            label = hidden_names.get(dev_id, f"Устройство {dev_id}")
-            options_list.append({"value": dev_id, "label": label})
-
+        options_list = [
+            {"value": d, "label": hidden_names.get(d, f"Устройство {d}")}
+            for d in hidden_devices
+        ]
         return self.async_show_form(
-            step_id="init",
+            step_id="restore_devices",
             data_schema=vol.Schema({
                 vol.Optional("devices_to_restore", default=[]): SelectSelector(
                     SelectSelectorConfig(
@@ -304,4 +299,45 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
                     )
                 )
             }),
+        )
+
+    async def async_step_update_names(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Обновляет имена устройств из облака и сохраняет их в custom_names."""
+        if user_input is not None:
+            data = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+            updated = 0
+            custom_names = dict(self.config_entry.options.get("custom_names", {}))
+            
+            if data:
+                # Собираем все известные облачные имена
+                cloud_names = {
+                    item["id"]: item["name"]
+                    for item in data.get("all_known_devices", [])
+                }
+                for serial, dev in data.get("dev_by_serial", {}).items():
+                    cloud_name = cloud_names.get(str(serial))
+                    if not cloud_name or cloud_name == f"UJIN {serial}":
+                        continue
+                    desired = f"{cloud_name} ({serial})"
+                    custom_names[str(serial)] = desired
+                    updated += 1
+
+            _LOGGER.info("UJIN: обновлено имён из облака: %s", updated)
+            return self.async_create_entry(
+                title="", 
+                data={
+                    **self.config_entry.options,
+                    "custom_names": custom_names
+                }
+            )
+
+        return self.async_show_form(
+            step_id="update_names",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "info": (
+                    "Это действие заменит текущие имена устройств на те, что "
+                    "приходят из облака Ujin. Автоматически имена не обновляются."
+                )
+            },
         )

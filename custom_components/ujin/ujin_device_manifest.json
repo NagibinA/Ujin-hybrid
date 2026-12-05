@@ -1,0 +1,742 @@
+{
+  "_meta": {
+    "manifest_version": "2.1",
+    "created": "2026-12-02",
+    "integration_version": "4.3.0"
+  },
+  "_integration": {
+    "channels": {
+      "command": "локально, при недоступности — облако",
+      "state": "приоритет локального пакета, облако — запасной источник",
+      "names": "фиксируется при первом создании; обновление имени из облака — вручную через options flow"
+    },
+    "rules": [
+      "Событийный пакет — дельта: вливается в merged-состояние, ничего не стирает",
+      "Локаль умерла и облако сигнал не знает — сущность жива, но недоступна",
+      "Имя устройства задаётся один раз при первом создании (манифест → облако → UJIN)",
+      "Секция unclear кодом не читается: сущности не создаются",
+      "config-сущности: category=config",
+      "Версионный блок — дельта над base: сущность совпадает по signal, поля переопределяются; новая сущность добавляется; секция, которой нет в блоке версии, наследуется из base без изменений",
+      "Пустой список в versions[ver].<section> = секция не меняется (наследуется base)",
+      "В рабочие секции попадает только подтверждённое; всё остальное — в unclear"
+    ]
+  },
+  "dinrelay_m4": {
+    "device_name": "DIN-реле 2 канала",
+    "manufacturer": "Ujin",
+    "model": "dinrelay_m4",
+    "base": {
+      "switches": [
+        {
+          "signal": "rele1",
+          "name_key": "rele1",
+          "category": "main"
+        },
+        {
+          "signal": "rele2",
+          "name_key": "rele2",
+          "category": "main"
+        },
+        {
+          "signal": "rele1-inv",
+          "name_key": "rele1_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "rele2-inv",
+          "name_key": "rele2_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "in1-inv",
+          "name_key": "in1_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "in2-inv",
+          "name_key": "in2_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "in1",
+          "name_key": "in1",
+          "category": "main",
+          "inverted_by": "in1-inv"
+        },
+        {
+          "signal": "in2",
+          "name_key": "in2",
+          "category": "main",
+          "inverted_by": "in2-inv"
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "sensor_rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "in2adc",
+          "name_key": "sensor_in2adc",
+          "category": "main"
+        }
+      ],
+      "meters": [],
+      "numbers": [],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "in1-mea",
+          "reason": "Порог срабатывания входа 1."
+        },
+        {
+          "signal": "in2-hyst",
+          "reason": "Гистерезис входа 2."
+        }
+      ]
+    },
+    "versions": {
+      "1.87": {
+        "switches": [
+          {
+            "signal": "lkw-flag",
+            "name_key": "power_loss_memory",
+            "category": "config",
+            "icon": "mdi:power-plug-battery"
+          }
+        ],
+        "binary_sensors": [],
+        "sensors": [
+          {
+            "signal": "imp1",
+            "name_key": "imp1",
+            "category": "main",
+            "device_class": "",
+            "unit": "",
+            "state_class": "MEASUREMENT"
+          }
+        ],
+        "meters": [],
+        "numbers": [],
+        "lights": [],
+        "valves": [],
+        "climate": [],
+        "buttons": [],
+        "selects": [],
+        "texts": [],
+        "covers": [],
+        "unclear": [
+          {
+            "signal": "kvh-t1",
+            "reason": "Назначение не подтверждено."
+          }
+        ]
+      }
+    }
+  },
+  "ujin_zdm_m2": {
+    "device_name": "Диммер Ujin Lume",
+    "manufacturer": "Ujin",
+    "model": "ujin-zdm-m2",
+    "base": {
+      "switches": [
+        {
+          "signal": "reg-dmx-a1",
+          "name_key": "dim_mode_a1",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "reg-dmx-a2",
+          "name_key": "dim_mode_a2",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "term-en",
+          "name_key": "term_en",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "pir-en",
+          "name_key": "pir_en",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "capt-ir-raw",
+          "name_key": "capt_ir_raw",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "qua-en",
+          "name_key": "qua_en",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "lux-en",
+          "name_key": "lux_en",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "in1-inv",
+          "name_key": "in1_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "in2-inv",
+          "name_key": "in2_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "en-bz",
+          "name_key": "en_bz",
+          "category": "config",
+          "icon": "mdi:bullhorn"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "bt-dbl",
+          "name_key": "one_button_mode",
+          "category": "config",
+          "icon": "mdi:gesture-tap-button"
+        },
+        {
+          "signal": "z-join",
+          "name_key": "zigbee_join",
+          "category": "config",
+          "icon": "mdi:zigbee"
+        },
+        {
+          "signal": "wet_clean",
+          "name_key": "wet_clean",
+          "category": "config",
+          "icon": "mdi:water"
+        },
+        {
+          "signal": "bps",
+          "name_key": "startup_sound",
+          "category": "config",
+          "icon": "mdi:volume-high"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "pir",
+          "name_key": "pir",
+          "category": "main",
+          "device_class": "MOTION"
+        },
+        {
+          "signal": "push-t1",
+          "name_key": "push_t1",
+          "category": "main",
+          "device_class": ""
+        },
+        {
+          "signal": "push-t2",
+          "name_key": "push_t2",
+          "category": "main",
+          "device_class": ""
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "term",
+          "name_key": "term",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "hum",
+          "name_key": "hum",
+          "category": "main",
+          "device_class": "HUMIDITY",
+          "unit": "%",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "lux",
+          "name_key": "lux",
+          "category": "main",
+          "device_class": "ILLUMINANCE",
+          "unit": "lx",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "noise-db",
+          "name_key": "noise_db",
+          "category": "main",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dB",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость индикатора",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        },
+        {
+          "signal": "coff-term",
+          "name": "Коррекция температуры",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "pir-sen",
+          "name": "Чувствительность PIR",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "max-pls1",
+          "name": "Макс. импульсы (канал 1)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 10000,
+          "step": 1
+        },
+        {
+          "signal": "max-pls2",
+          "name": "Макс. импульсы (канал 2)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 10000,
+          "step": 1
+        },
+        {
+          "signal": "min-pls1",
+          "name": "Мин. импульсы (канал 1)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 10000,
+          "step": 1
+        },
+        {
+          "signal": "min-pls2",
+          "name": "Мин. импульсы (канал 2)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 10000,
+          "step": 1
+        },
+        {
+          "signal": "set-aff1",
+          "name": "Настройка 1",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "set-aff2",
+          "name": "Настройка 2",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "ll_ng1",
+          "name": "Нижний уровень яркости (канал 1)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "ll_ng2",
+          "name": "Нижний уровень яркости (канал 2)",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        }
+      ],
+      "lights": [
+        {
+          "signal": "lamp_a1",
+          "name_key": "lamp_a1",
+          "category": "main",
+          "brightness_max_key": "max-lg-a1"
+        },
+        {
+          "signal": "lamp_a2",
+          "name_key": "lamp_a2",
+          "category": "main",
+          "brightness_max_key": "max-lg-a2"
+        }
+      ],
+      "valves": [],
+      "climate": [],
+      "buttons": [
+        {
+          "signal": "show-you",
+          "name_key": "show_you",
+          "category": "config",
+          "icon": "mdi:alarm-light"
+        }
+      ],
+      "selects": [
+        {
+          "signal": "ledstat-on",
+          "name_key": "ledstat_on",
+          "category": "config"
+        },
+        {
+          "signal": "ledstat-off",
+          "name_key": "ledstat_off",
+          "category": "config"
+        },
+        {
+          "signal": "tps1",
+          "name_key": "switch_type_1",
+          "category": "config"
+        },
+        {
+          "signal": "tps2",
+          "name_key": "switch_type_2",
+          "category": "config"
+        },
+        {
+          "signal": "ring-sense",
+          "name_key": "ring_sense",
+          "category": "config"
+        }
+      ],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "pir-time",
+          "reason": "Время последнего движения (метка времени)."
+        },
+        {
+          "signal": "alarm",
+          "reason": "Тревога — не подтверждено для диммера."
+        },
+        {
+          "signal": "push-w1",
+          "reason": "Время нажатия кнопки 1 (timestamp)."
+        },
+        {
+          "signal": "push-w2",
+          "reason": "Время нажатия кнопки 2 (timestamp)."
+        },
+        {
+          "signal": "ble-scan",
+          "reason": "Служебное: BLE-сканирование."
+        },
+        {
+          "signal": "ip",
+          "reason": "Служебное: IP-адрес."
+        },
+        {
+          "signal": "ver",
+          "reason": "Служебное: версия прошивки."
+        },
+        {
+          "signal": "ai-ns",
+          "reason": "Время начала ночного режима (секунды от полуночи)."
+        },
+        {
+          "signal": "ai-ne",
+          "reason": "Время окончания ночного режима (секунды от полуночи)."
+        },
+        {
+          "signal": "tcr",
+          "reason": "Таймер (не подтверждено)."
+        },
+        {
+          "signal": "clr-set",
+          "reason": "Сброс настроек."
+        },
+        {
+          "signal": "lds-cnt",
+          "reason": "Служебное: счетчик."
+        },
+        {
+          "signal": "ble-name",
+          "reason": "Служебное: BLE имя."
+        },
+        {
+          "signal": "hub-mode",
+          "reason": "Служебное: режим хаба."
+        },
+        {
+          "signal": "ble-mac",
+          "reason": "Служебное: BLE MAC."
+        },
+        {
+          "signal": "pan_id",
+          "reason": "Служебное: PAN ID."
+        },
+        {
+          "signal": "udpp",
+          "reason": "Служебное: порт UDP."
+        },
+        {
+          "signal": "crash-rp",
+          "reason": "Служебное."
+        },
+        {
+          "signal": "dl_upd",
+          "reason": "Служебное."
+        },
+        {
+          "signal": "ls-led",
+          "reason": "Служебное: LED."
+        },
+        {
+          "signal": "rs-led",
+          "reason": "Служебное: LED."
+        },
+        {
+          "signal": "alw-rjn",
+          "reason": "Служебное: реконнект."
+        },
+        {
+          "signal": "ss-tbl",
+          "reason": "Матрица связей: кнопка (sn, btn) -> канал (ch). Не отображается как отдельная сущность."
+        }
+      ]
+    },
+    "versions": {}
+  },
+  "ujin_zld_m1": {
+    "device_name": "Контроллер протечки Ujin Aqua",
+    "manufacturer": "Ujin",
+    "model": "ujin-zld-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "en-bz",
+          "name_key": "leak_buzzer",
+          "category": "config",
+          "icon": "mdi:bullhorn"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "rele-w-inv",
+          "name_key": "valve_inversion",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "bps",
+          "name_key": "startup_sound",
+          "category": "config",
+          "icon": "mdi:volume-high"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "alarm",
+          "name_key": "leak_alarm",
+          "category": "main",
+          "device_class": "MOISTURE"
+        },
+        {
+          "signal": "int-sen",
+          "name_key": "leak_int",
+          "category": "main",
+          "device_class": "MOISTURE"
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "sensor_rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость светодиодов",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        }
+      ],
+      "lights": [],
+      "valves": [
+        {
+          "signal": "rele-w",
+          "name_key": "leak_valve",
+          "category": "main",
+          "icon": "mdi:water-pump",
+          "alarm_key": "alarm",
+          "inverted_by": "rele-w-inv"
+        }
+      ],
+      "climate": [],
+      "buttons": [],
+      "selects": [
+        {
+          "signal": "ring-sense",
+          "name_key": "ring_sense",
+          "category": "config"
+        }
+      ],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "inrt-rele",
+          "reason": "Время работы привода (подтверждено)."
+        },
+        {
+          "signal": "pwr-brd",
+          "reason": "Напряжение платы (диагностика)."
+        },
+        {
+          "signal": "evt1-cfg",
+          "reason": "Настройка события 1 (не подтверждено)."
+        },
+        {
+          "signal": "evt2-cfg",
+          "reason": "Настройка события 2 (не подтверждено)."
+        },
+        {
+          "signal": "evt3-cfg",
+          "reason": "Настройка события 3 (не подтверждено)."
+        },
+        {
+          "signal": "prt1-cfg",
+          "reason": "Настройка порта 1."
+        },
+        {
+          "signal": "prt1-evt",
+          "reason": "Событие порта 1."
+        },
+        {
+          "signal": "lds-cnt",
+          "reason": "Счетчик (не подтверждено)."
+        },
+        {
+          "signal": "ld-brk",
+          "reason": "Не подтверждено."
+        },
+        {
+          "signal": "wet_clean",
+          "reason": "Влажная уборка (подтверждено)."
+        },
+        {
+          "signal": "show-you",
+          "reason": "Подать сигнал (подтверждено)."
+        },
+        {
+          "signal": "scen",
+          "reason": "Сцена."
+        },
+        {
+          "signal": "ble-scan",
+          "reason": "Служебное: BLE-сканирование."
+        },
+        {
+          "signal": "ip",
+          "reason": "Служебное: IP-адрес."
+        },
+        {
+          "signal": "ver",
+          "reason": "Служебное: версия прошивки."
+        },
+        {
+          "signal": "ble-name",
+          "reason": "Служебное: BLE имя."
+        },
+        {
+          "signal": "ble-mac",
+          "reason": "Служебное: BLE MAC."
+        },
+        {
+          "signal": "udpp",
+          "reason": "Служебное: порт UDP."
+        },
+        {
+          "signal": "crash-rp",
+          "reason": "Служебное."
+        },
+        {
+          "signal": "dl_upd",
+          "reason": "Служебное."
+        },
+        {
+          "signal": "upd_progress",
+          "reason": "Служебное."
+        }
+      ]
+    },
+    "versions": {}
+  }
+}

@@ -1,11 +1,4 @@
-"""Climate entities for UJIN thermostats (local and cloud).
-
-Model ujin-potato-trm-m1 semantics (confirmed on a live device):
-  treg-type: 0 = off, 1 = regulate by air (term), 2 = regulate by floor (term-sex)
-  treg-err:  0 = heating, 1 = pause/reached, 255 = off (no mode)
-  rele-t:    0/1 heating relay (the only truth for hvac_action)
-  treg:      target temperature; tmn2/tmxs2 are real min/max bounds.
-"""
+"""Climate entities for UJIN thermostats (local and cloud)."""
 from __future__ import annotations
 
 from typing import Any
@@ -26,7 +19,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import async_send_device_changes
 from .const import (
     AIR_TEMPERATURE_KEY,
-    CURRENT_TEMPERATURE_KEYS,
     DEFAULT_TARGET_TEMPERATURE_KEY,
     DOMAIN,
     FLOOR_TEMPERATURE_KEY,
@@ -36,7 +28,7 @@ from .const import (
     TARGET_MAX_KEYS,
     TARGET_MIN_KEYS,
     TARGET_TEMPERATURE_KEYS,
-    TREG_ERR_KEY,    
+    TREG_ERR_KEY,
     THERMOSTAT_MODEL_MARKERS,
     TREG_TYPE_KEY,
     WRITABLE_TARGET_TEMPERATURE_KEYS,
@@ -55,12 +47,9 @@ def _is_thermostat(model: str) -> bool:
 
 def _has_thermostat_signals(signals: dict[str, Any]) -> bool:
     keys = {key.lower() for key in signals}
-    has_target = bool(keys & set(TARGET_TEMPERATURE_KEYS))   # treg и т.п.
-    has_regulator = bool(
-        keys & {TREG_TYPE_KEY, TREG_ERR_KEY, RELE_T_KEY}     # treg-type / treg-err / rele-t
-    )
+    has_target = bool(keys & set(TARGET_TEMPERATURE_KEYS))
+    has_regulator = bool(keys & {TREG_TYPE_KEY, TREG_ERR_KEY, RELE_T_KEY})
     return has_target and has_regulator
-
 
 
 def _as_float(value: Any) -> float | None:
@@ -102,12 +91,6 @@ def _target_bounds(signals: dict[str, Any]) -> tuple[float | None, float | None]
 async def async_set_setpoint(
     hass: HomeAssistant, entry_id: str, dev: dict[str, Any], temperature: Any
 ) -> None:
-    """Shared whole-degree command for climate and number controls.
-
-    Fire-and-forget for both transports: the real setpoint arrives later as a
-    device push (local) or with the next cloud refresh, never written
-    optimistically. The value is clipped to the device-reported bounds.
-    """
     signals = dev.get("signals", {})
     signal_name = _find_key(signals, WRITABLE_TARGET_TEMPERATURE_KEYS)
     if signal_name is None:
@@ -131,6 +114,11 @@ async def async_setup_entry(
 
     @callback
     def add_device_entities() -> None:
+        hass.loop.call_soon_threadsafe(
+            hass.async_create_task, _async_add_device_entities()
+        )
+
+    async def _async_add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
             unique_id = f"{dev['id']}_climate"
@@ -157,39 +145,28 @@ async def async_setup_entry(
 
 
 class _ModelShim:
-    """Minimal adapter so the shared helpers.is_dimmer works with dev dicts."""
-
     def __init__(self, model: str) -> None:
         self.model = model
 
 
 def is_dimmer_shim(model: str) -> bool:
     from .helpers import is_dimmer
-
     try:
         return bool(is_dimmer(_ModelShim(model)))
-    except Exception:  # noqa: BLE001 - helpers may expect a device object
+    except Exception:  # noqa: BLE001
         return False
 
 
 class UjinThermostat(UjinEntity, ClimateEntity):
-    """Thermostat reflecting the confirmed state only.
-
-    hvac_mode/preset_mode come from treg-type, hvac_action from the real
-    heating relay (rele-t). No optimistic writes.
-    """
-
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
     _attr_preset_modes = [PRESET_AIR, PRESET_FLOOR]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 1
     _attr_name = None
     entity_kind = "climate"
-
-    # ---- bounds ----
 
     @property
     def min_temp(self) -> float:
@@ -201,8 +178,6 @@ class UjinThermostat(UjinEntity, ClimateEntity):
         _, tmx = _target_bounds(self._signals)
         return tmx if tmx is not None else 50.0
 
-    # ---- mode / preset ----
-
     @property
     def hvac_mode(self) -> HVACMode:
         return HVACMode.OFF if _treg_type(self._signals) == 0 else HVACMode.HEAT
@@ -211,10 +186,8 @@ class UjinThermostat(UjinEntity, ClimateEntity):
     def preset_mode(self) -> str | None:
         return {1: PRESET_AIR, 2: PRESET_FLOOR}.get(_treg_type(self._signals))
 
-    # ---- temperatures ----
-
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         mode = _treg_type(self._signals)
         if mode == 2:
             return _as_float(self._signals.get(FLOOR_TEMPERATURE_KEY))
@@ -223,7 +196,7 @@ class UjinThermostat(UjinEntity, ClimateEntity):
         return None
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         key = _find_key(self._signals, TARGET_TEMPERATURE_KEYS)
         return _as_float(self._signals.get(key)) if key else None
 
@@ -233,11 +206,7 @@ class UjinThermostat(UjinEntity, ClimateEntity):
             return HVACAction.OFF
         relay = self._signals.get(RELE_T_KEY)
         if relay is not None:
-            return (
-                HVACAction.HEATING
-                if value_is_on(relay)
-                else HVACAction.IDLE
-            )
+            return HVACAction.HEATING if value_is_on(relay) else HVACAction.IDLE
         relay_key = _find_key(self._signals, HEAT_RELAY_KEYS)
         if relay_key is not None:
             return (
@@ -246,8 +215,6 @@ class UjinThermostat(UjinEntity, ClimateEntity):
                 else HVACAction.IDLE
             )
         return None
-
-    # ---- commands ----
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)

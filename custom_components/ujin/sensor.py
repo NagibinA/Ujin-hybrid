@@ -1,4 +1,4 @@
-"""Sensor platform for Ujin Smart Home (curated measurements + diagnostics)."""
+"""Sensor platform for Ujin Smart Home."""
 from __future__ import annotations
 
 from typing import Any
@@ -15,43 +15,13 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    BOARD_TEMPERATURE_KEY,
     DOMAIN,
     IP_ADDRESS_KEY,
-    RELE_T_KEY,
+    SECRET_KEYS,
     SIGNAL_DEVICE_ADDED,
-    TREG_ERR_KEY,
 )
 from .entity import UjinEntity
-from .protocol import value_is_on
-
-# signal_key -> (translation_key, device_class, unit)
-SENSOR_DESCRIPTIONS: dict[str, tuple[str, Any, str | None]] = {
-    "term": ("sensor_term", SensorDeviceClass.TEMPERATURE, "°C"),
-    "term-sex": ("sensor_term_sex", SensorDeviceClass.TEMPERATURE, "°C"),
-    "brd-term": ("sensor_brd_term", SensorDeviceClass.TEMPERATURE, "°C"),
-    "hum": ("sensor_hum", SensorDeviceClass.HUMIDITY, "%"),
-    "lux": ("sensor_lux", SensorDeviceClass.ILLUMINANCE, "lx"),
-    "co2": ("sensor_co2", SensorDeviceClass.CO2, "ppm"),
-    "rssi": ("sensor_rssi", SensorDeviceClass.SIGNAL_STRENGTH, "dBm"),
-    "in1-mea": ("sensor_in1_mea", None, None),
-    "in2adc": ("sensor_in2adc", None, None),
-    "in2-hyst": ("sensor_in2_hyst", None, None),
-    "imp1": ("sensor_imp1", None, None),
-}
-
-# Профили облачных виртуальных счётчиков (controls.type == "graph").
-# Префикс сигнала -> (device_class, единица измерения).
-GRAPH_METER_PROFILES: dict[str, tuple[Any, str]] = {
-    "kvh": (SensorDeviceClass.ENERGY, "kWh"),
-    "vod": (SensorDeviceClass.WATER, "m³"),
-    "gaz": (SensorDeviceClass.GAS, "m³"),
-}
-
-REGULATOR_STATE_OPTIONS = ("heating", "pause", "off")
-_REGULATOR_STATE_MAP = {0: "heating", 1: "pause", 255: "off"}
-
-HEATING_STATE_OPTIONS = ("heating", "idle")
+from .manifest_entities import is_known_model, manifest_specs
 
 
 def _as_float(value: Any) -> float | None:
@@ -76,45 +46,22 @@ async def async_setup_entry(
 
     @callback
     def add_device_entities() -> None:
+        hass.loop.call_soon_threadsafe(
+            hass.async_create_task, _async_add_device_entities()
+        )
+
+    async def _async_add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
+            
+            # Диагностика создается для всех устройств
+            diag_uid = f"{dev['id']}_diagnostics"
+            if diag_uid not in entities:
+                ent_diag = UjinDiagnosticsSensor(coordinator, dev, hub, entry.entry_id)
+                entities[diag_uid] = ent_diag
+                new_entities.append(ent_diag)
 
-            # Виртуальные счётчики из облака (controls.type == "graph"):
-            # kvh-t1, kvh-t2 и т. п. Значение приходит только из облачного
-            # опроса и хранится в dev["signals"] как облачный-only ключ.
-            for cloud_entry in dev.get("entries", []):
-                controls = cloud_entry.get("controls") or []
-                if not controls or controls[0].get("type") != "graph":
-                    continue
-                signal = cloud_entry.get("signal")
-                if not signal:
-                    continue
-                unique_id = f"{dev['id']}_{signal}_sensor"
-                if unique_id in entities:
-                    continue
-                ent = UjinMeterSensor(
-                    coordinator, dev, hub, entry.entry_id,
-                    signal, cloud_entry.get("name"),
-                )
-                entities[unique_id] = ent
-                new_entities.append(ent)
-
-            # Обычные сенсоры
-            for key, (translation_key, dev_class, unit) in SENSOR_DESCRIPTIONS.items():
-                if key not in signals:
-                    continue
-                unique_id = f"{dev['id']}_{key}_sensor"
-                if unique_id in entities:
-                    continue
-                ent = UjinSensor(
-                    coordinator, dev, hub, entry.entry_id,
-                    key, translation_key, dev_class, unit,
-                )
-                entities[unique_id] = ent
-                new_entities.append(ent)
-
-            # IP-адрес
             if IP_ADDRESS_KEY in signals:
                 unique_id = f"{dev['id']}_ip"
                 if unique_id not in entities:
@@ -122,32 +69,48 @@ async def async_setup_entry(
                     entities[unique_id] = ent
                     new_entities.append(ent)
 
-            # Транспорт
             unique_id = f"{dev['id']}_transport"
             if unique_id not in entities:
                 ent = UjinTransportSensor(coordinator, dev, hub, entry.entry_id)
                 entities[unique_id] = ent
                 new_entities.append(ent)
 
-            # Состояние регулятора
-            if TREG_ERR_KEY in signals:
-                unique_id = f"{dev['id']}_treg_err"
-                if unique_id not in entities:
-                    ent = UjinRegulatorStateSensor(
-                        coordinator, dev, hub, entry.entry_id
-                    )
-                    entities[unique_id] = ent
-                    new_entities.append(ent)
+            if not is_known_model(dev.get("_model")):
+                continue
 
-            # Нагрев (rele-t)
-            if RELE_T_KEY in signals:
-                unique_id = f"{dev['id']}_rele_t_heat"
-                if unique_id not in entities:
-                    ent = UjinHeatingSensor(
-                        coordinator, dev, hub, entry.entry_id
-                    )
-                    entities[unique_id] = ent
-                    new_entities.append(ent)
+            # Манифестные сенсоры
+            for spec in manifest_specs(dev, "sensors"):
+                if spec.unique_id in entities:
+                    continue
+                dev_class = (
+                    getattr(SensorDeviceClass, spec.device_class)
+                    if spec.device_class else None
+                )
+                ent = UjinSensor(
+                    coordinator, dev, hub, entry.entry_id, spec,
+                    device_class=dev_class,
+                )
+                entities[spec.unique_id] = ent
+                new_entities.append(ent)
+
+            # Манифестные счетчики
+            for spec in manifest_specs(dev, "meters"):
+                if spec.unique_id in entities:
+                    continue
+                dev_class = (
+                    getattr(SensorDeviceClass, spec.device_class)
+                    if spec.device_class else None
+                )
+                state_class = (
+                    getattr(SensorStateClass, spec.state_class)
+                    if spec.state_class else SensorStateClass.TOTAL_INCREASING
+                )
+                ent = UjinMeterSensor(
+                    coordinator, dev, hub, entry.entry_id, spec,
+                    device_class=dev_class, state_class=state_class,
+                )
+                entities[spec.unique_id] = ent
+                new_entities.append(ent)
 
         if new_entities:
             async_add_entities(new_entities)
@@ -162,48 +125,22 @@ async def async_setup_entry(
 
 
 class UjinSensor(UjinEntity, SensorEntity):
-    """One curated measurement; noisy raw signals stay disabled."""
-
-    def __init__(
-        self,
-        coordinator,
-        dev: dict[str, Any],
-        hub,
-        entry_id: str,
-        signal_key: str,
-        translation_key: str,
-        device_class,
-        unit: str | None,
-    ) -> None:
+    def __init__(self, coordinator, dev, hub, entry_id, spec, device_class=None):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal_key = signal_key
-        self._attr_unique_id = f"{self._dev_id}_{signal_key}_sensor"
-
-        # Явные имена на случай, если переводы не подхватились
-        names = {
-            "sensor_term": "Температура воздуха",
-            "sensor_term_sex": "Температура пола",
-            "sensor_brd_term": "Температура платы",
-            "sensor_hum": "Влажность",
-            "sensor_lux": "Освещённость",
-            "sensor_co2": "CO2",
-            "sensor_rssi": "Уровень сигнала",
-            "sensor_in1_mea": "Вход 1",
-            "sensor_in2adc": "Вход 2 (ADC)",
-            "sensor_in2_hyst": "Вход 2 (гистерезис)",
-            "sensor_imp1": "Импульсы",
-        }
-        self._attr_name = names.get(translation_key, translation_key)
-        self._attr_translation_key = translation_key
-
+        self._signal_key = spec.signal
+        self._attr_unique_id = spec.unique_id
+        if spec.name:
+            self._attr_name = spec.name
+        elif spec.translation_key:
+            self._attr_translation_key = spec.translation_key
         self._attr_device_class = device_class
-        self._attr_native_unit_of_measurement = unit
+        self._attr_native_unit_of_measurement = spec.unit
         if device_class is not None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-
-        # Диагностика
-        if signal_key in ("rssi", BOARD_TEMPERATURE_KEY):
+        if spec.category == "diagnostic":
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        if spec.icon:
+            self._attr_icon = spec.icon
 
     @property
     def native_value(self) -> float | None:
@@ -211,35 +148,22 @@ class UjinSensor(UjinEntity, SensorEntity):
 
 
 class UjinMeterSensor(UjinEntity, SensorEntity):
-    """Виртуальный счётчик из облака (controls.type == 'graph').
-
-    Счётчик собирается приложением из импульсного входа устройства
-    (например, вход 1 din-рейки) и живёт только в облаке. Значение
-    обновляется при каждом облачном опросе координатора.
-    """
-
-    def __init__(
-        self,
-        coordinator,
-        dev: dict[str, Any],
-        hub,
-        entry_id: str,
-        signal_key: str,
-        name: str | None = None,
-    ) -> None:
+    def __init__(self, coordinator, dev, hub, entry_id, spec,
+                 device_class=None, state_class=None):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal_key = signal_key
-        self._attr_unique_id = f"{self._dev_id}_{signal_key}_sensor"
-        self._attr_name = name or f"Счётчик {signal_key}"
-
-        device_class, unit = None, None
-        for prefix, profile in GRAPH_METER_PROFILES.items():
-            if signal_key.startswith(prefix):
-                device_class, unit = profile
-                break
+        self._signal_key = spec.signal
+        self._attr_unique_id = spec.unique_id
+        if spec.name:
+            self._attr_name = spec.name
+        elif spec.translation_key:
+            self._attr_translation_key = spec.translation_key
         self._attr_device_class = device_class
-        self._attr_native_unit_of_measurement = unit
-        self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        self._attr_native_unit_of_measurement = spec.unit
+        self._attr_state_class = state_class or SensorStateClass.TOTAL_INCREASING
+        if spec.category == "diagnostic":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        if spec.icon:
+            self._attr_icon = spec.icon
 
     @property
     def native_value(self) -> float | None:
@@ -247,12 +171,10 @@ class UjinMeterSensor(UjinEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"signal": self._signal_key, "source": "cloud"}
+        return {"signal": self._signal_key}
 
 
 class UjinIpSensor(UjinEntity, SensorEntity):
-    """Diagnostic sensor: local IP address of the device."""
-
     _attr_name = "IP-адрес"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:ip-network"
@@ -270,8 +192,6 @@ class UjinIpSensor(UjinEntity, SensorEntity):
 
 
 class UjinTransportSensor(UjinEntity, SensorEntity):
-    """Diagnostic sensor: which transport currently serves this device."""
-
     _attr_name = "Transport Mode"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:swap-horizontal"
@@ -289,41 +209,30 @@ class UjinTransportSensor(UjinEntity, SensorEntity):
         return {"local": "Local", "cloud": "Cloud"}.get(self._transport, self._transport)
 
 
-class UjinRegulatorStateSensor(UjinEntity, SensorEntity):
-    """Diagnostic sensor mirroring the Ujin app regulator-state screen."""
-
-    _attr_name = "Состояние регулятора"
-    _attr_translation_key = "regulator_state"
+class UjinDiagnosticsSensor(UjinEntity, SensorEntity):
+    _attr_translation_key = "diagnostics"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(REGULATOR_STATE_OPTIONS)
-    _attr_icon = "mdi:thermostat-auto"
+    _attr_icon = "mdi:information-outline"
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator, dev, hub, entry_id: str) -> None:
         super().__init__(coordinator, dev, hub, entry_id)
-        self._attr_unique_id = f"{self._dev_id}_treg_err"
+        self._attr_unique_id = f"{self._dev_id}_diagnostics"
 
     @property
     def native_value(self) -> str | None:
-        try:
-            code = int(self._signals.get(TREG_ERR_KEY))
-        except (TypeError, ValueError):
-            return None
-        return _REGULATOR_STATE_MAP.get(code)
-
-
-class UjinHeatingSensor(UjinEntity, SensorEntity):
-    _attr_name = "Нагрев"
-    _attr_translation_key = "heating_active"
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(HEATING_STATE_OPTIONS)
-    _attr_icon = "mdi:radiator"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator, dev, hub, entry_id: str) -> None:
-        super().__init__(coordinator, dev, hub, entry_id)
-        self._attr_unique_id = f"{self._dev_id}_rele_t_heat"
+        model = self._dev.get("_model") or "?"
+        ver = self._signals.get("ver")
+        return f"{model} / {ver}" if ver not in (None, "") else model
 
     @property
-    def native_value(self) -> str:
-        return "heating" if value_is_on(self._signals.get(RELE_T_KEY, 0)) else "idle"
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attrs: dict[str, Any] = {
+            key: value
+            for key, value in self._signals.items()
+            if key not in SECRET_KEYS
+        }
+        attrs["_model"] = self._dev.get("_model")
+        attrs["_transport"] = self._transport
+        attrs["_is_online"] = self._dev.get("_is_online")
+        return attrs
