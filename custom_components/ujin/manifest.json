@@ -1,7 +1,7 @@
 {
   "domain": "ujin",
   "name": "Ujin Hybrid (Local + Cloud)",
-  "codeowners": ["@NagibinA"],
+  "codeowners": ["@NagibinA", "@ananyevgv"],
   "config_flow": true,
   "documentation": "https://github.com/NagibinA/Ujin-hybrid",
   "integration_type": "hub",
