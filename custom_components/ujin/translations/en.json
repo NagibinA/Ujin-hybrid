@@ -37,53 +37,88 @@
   "options": {
     "step": {
       "init": {
+        "title": "Ujin settings",
+        "menu_options": {
+          "restore_devices": "Restore hidden devices",
+          "update_names": "Update names from cloud"
+        }
+      },
+      "restore_devices": {
         "title": "Restore devices",
         "description": "Check the devices you want to bring back to Home Assistant.",
         "data": {
           "devices_to_restore": "Devices to restore"
         }
+      },
+      "update_names": {
+        "title": "Update names from cloud",
+        "description": "This action replaces current device names with the ones from the Ujin cloud. Names are not updated automatically.",
+        "data": {}
       }
     }
   },
   "entity": {
     "sensor": {
-      "sensor_term": { "name": "Air temperature" },
-      "sensor_term_sex": { "name": "Floor temperature" },
-      "sensor_brd_term": { "name": "Board temperature" },
-      "sensor_hum": { "name": "Humidity" },
-      "sensor_lux": { "name": "Illuminance" },
-      "sensor_co2": { "name": "CO2" },
+      "meter_kvh_t1": { "name": "Electricity" },
       "sensor_rssi": { "name": "Signal strength" },
-      "sensor_pir": { "name": "Motion" },
-      "sensor_in1_mea": { "name": "Input 1" },
       "sensor_in2adc": { "name": "Input 2 (ADC)" },
-      "sensor_in2_hyst": { "name": "Input 2 (hysteresis)" },
-      "sensor_imp1": { "name": "Impulses" },
-      "heating_active": {
-        "name": "Heating",
-        "state": {
-          "heating": "Heating on",
-          "idle": "No heating"
-        }
-      },
-      "regulator_state": {
-        "name": "Regulator state",
-        "state": {
-          "heating": "Heating",
-          "pause": "Pause",
-          "off": "Off"
-        }
-      }
+      "diagnostics": { "name": "Diagnostics" },
+      "term": { "name": "Air temperature" },
+      "hum": { "name": "Humidity" },
+      "lux": { "name": "Illuminance" },
+      "rssi": { "name": "Signal strength" },
+      "noise_db": { "name": "Noise level" },
+      "pir": { "name": "Motion" },
+      "in1": { "name": "Input 1" },
+      "in2": { "name": "Input 2" },
+      "board_voltage": { "name": "Board voltage" }
     },
     "switch": {
+      "rele1": { "name": "Relay 1" },
+      "rele2": { "name": "Relay 2" },
+      "rele1_inv": { "name": "Relay 1 inversion" },
+      "rele2_inv": { "name": "Relay 2 inversion" },
+      "in1_inv": { "name": "Input 1 inversion" },
+      "in2_inv": { "name": "Input 2 inversion" },
+      "power_loss_memory": { "name": "Restore after power loss" },
+      "dim_mode_a1": { "name": "Dimming mode, channel 1" },
+      "dim_mode_a2": { "name": "Dimming mode, channel 2" },
+      "term_en": { "name": "Thermometer" },
+      "pir_en": { "name": "Motion sensor" },
+      "lux_en": { "name": "Light sensor" },
+      "capt_ir_raw": { "name": "IR capture" },
+      "qua_en": { "name": "Air quality" },
+      "en_bz": { "name": "Buzzer" },
       "child_lock": { "name": "Child lock" },
-      "power_loss_memory": { "name": "Disable channel state recovery after a power outage" },
-      "leak_reset": { "name": "Alarm reset" },
-      "leak_buzzer": { "name": "Alarm buzzer" }
+      "one_button_mode": { "name": "One-button switch" },
+      "zigbee_join": { "name": "Zigbee join" },
+      "wet_clean": { "name": "Wet cleaning" },
+      "startup_sound": { "name": "Startup sound" },
+      "leak_buzzer": { "name": "Alarm buzzer" },
+      "valve_inversion": { "name": "Valve inversion" }
     },
     "binary_sensor": {
+      "in1": { "name": "Input 1" },
+      "in2": { "name": "Input 2" },
+      "pir": { "name": "Motion" },
+      "push_t1": { "name": "Button 1 press" },
+      "push_t2": { "name": "Button 2 press" },
       "leak_alarm": { "name": "Leak alarm" },
       "leak_int": { "name": "Leak sensor" }
+    },
+    "light": {
+      "lamp_a1": { "name": "Light channel 1" },
+      "lamp_a2": { "name": "Light channel 2" }
+    },
+    "button": {
+      "show_you": { "name": "Send signal" }
+    },
+    "select": {
+      "ledstat_on": { "name": "LED color (on)" },
+      "ledstat_off": { "name": "LED color (off)" },
+      "switch_type_1": { "name": "Switch type, channel 1" },
+      "switch_type_2": { "name": "Switch type, channel 2" },
+      "ring_sense": { "name": "Button sensitivity" }
     },
     "valve": {
       "leak_valve": { "name": "Water valve" }

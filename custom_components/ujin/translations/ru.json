@@ -37,53 +37,88 @@
   "options": {
     "step": {
       "init": {
-        "title": "Возврат устройств",
-        "description": "Отметьте галочками устройства, которые хотите вернуть в Home Assistant.",
+        "title": "Настройки Ujin",
+        "menu_options": {
+          "restore_devices": "Восстановить скрытые устройства",
+          "update_names": "Обновить имена из облака"
+        }
+      },
+      "restore_devices": {
+        "title": "Восстановить устройства",
+        "description": "Отметьте устройства, которые хотите вернуть в Home Assistant.",
         "data": {
           "devices_to_restore": "Устройства для возврата"
         }
+      },
+      "update_names": {
+        "title": "Обновить имена из облака",
+        "description": "Это действие заменит текущие имена устройств на те, что приходят из облака Ujin. Автоматически имена не обновляются.",
+        "data": {}
       }
     }
   },
   "entity": {
     "sensor": {
-      "sensor_term": { "name": "Температура воздуха" },
-      "sensor_term_sex": { "name": "Температура пола" },
-      "sensor_brd_term": { "name": "Температура платы" },
-      "sensor_hum": { "name": "Влажность" },
-      "sensor_lux": { "name": "Освещённость" },
-      "sensor_co2": { "name": "CO2" },
+      "meter_kvh_t1": { "name": "Электроэнергия" },
       "sensor_rssi": { "name": "Уровень сигнала" },
-      "sensor_pir": { "name": "Движение" },
-      "sensor_in1_mea": { "name": "Вход 1" },
       "sensor_in2adc": { "name": "Вход 2 (ADC)" },
-      "sensor_in2_hyst": { "name": "Вход 2 (гистерезис)" },
-      "sensor_imp1": { "name": "Импульсы" },
-      "heating_active": {
-        "name": "Нагрев",
-        "state": {
-          "heating": "Нагрев включён",
-          "idle": "Нет нагрева"
-        }
-      },
-      "regulator_state": {
-        "name": "Состояние регулятора",
-        "state": {
-          "heating": "Нагрев",
-          "pause": "Пауза",
-          "off": "Выключено"
-        }
-      }
+      "diagnostics": { "name": "Диагностика" },
+      "term": { "name": "Температура воздуха" },
+      "hum": { "name": "Влажность" },
+      "lux": { "name": "Освещённость" },
+      "rssi": { "name": "Уровень сигнала" },
+      "noise_db": { "name": "Уровень шума" },
+      "pir": { "name": "Движение" },
+      "in1": { "name": "Вход 1" },
+      "in2": { "name": "Вход 2" },
+      "board_voltage": { "name": "Напряжение платы" }
     },
     "switch": {
+      "rele1": { "name": "Реле 1" },
+      "rele2": { "name": "Реле 2" },
+      "rele1_inv": { "name": "Инверсия реле 1" },
+      "rele2_inv": { "name": "Инверсия реле 2" },
+      "in1_inv": { "name": "Инверсия входа 1" },
+      "in2_inv": { "name": "Инверсия входа 2" },
+      "power_loss_memory": { "name": "Восстановление после отключения питания" },
+      "dim_mode_a1": { "name": "Режим диммирования, канал 1" },
+      "dim_mode_a2": { "name": "Режим диммирования, канал 2" },
+      "term_en": { "name": "Термодатчик" },
+      "pir_en": { "name": "Датчик движения" },
+      "lux_en": { "name": "Датчик освещенности" },
+      "capt_ir_raw": { "name": "Захват ИК-пульта" },
+      "qua_en": { "name": "Качество воздуха" },
+      "en_bz": { "name": "Зуммер" },
       "child_lock": { "name": "Блокировка от детей" },
-      "power_loss_memory": { "name": "Отключить восстановление состояний каналов после отключения питания" },
-      "leak_reset": { "name": "Сброс тревоги" },
-      "leak_buzzer": { "name": "Зуммер тревоги" }
+      "one_button_mode": { "name": "Одноклавишный выключатель" },
+      "zigbee_join": { "name": "Присоединение Zigbee" },
+      "wet_clean": { "name": "Влажная уборка" },
+      "startup_sound": { "name": "Звуковой сигнал при старте" },
+      "leak_buzzer": { "name": "Зуммер тревоги" },
+      "valve_inversion": { "name": "Инверсия клапана" }
     },
     "binary_sensor": {
+      "in1": { "name": "Вход 1" },
+      "in2": { "name": "Вход 2" },
+      "pir": { "name": "Движение" },
+      "push_t1": { "name": "Нажатие кнопки 1" },
+      "push_t2": { "name": "Нажатие кнопки 2" },
       "leak_alarm": { "name": "Тревога протечки" },
       "leak_int": { "name": "Датчик протечки" }
+    },
+    "light": {
+      "lamp_a1": { "name": "Канал освещения 1" },
+      "lamp_a2": { "name": "Канал освещения 2" }
+    },
+    "button": {
+      "show_you": { "name": "Подать сигнал" }
+    },
+    "select": {
+      "ledstat_on": { "name": "Цвет индикации (вкл)" },
+      "ledstat_off": { "name": "Цвет индикации (выкл)" },
+      "switch_type_1": { "name": "Тип выключателя, канал 1" },
+      "switch_type_2": { "name": "Тип выключателя, канал 2" },
+      "ring_sense": { "name": "Чувствительность кнопок" }
     },
     "valve": {
       "leak_valve": { "name": "Кран воды" }
