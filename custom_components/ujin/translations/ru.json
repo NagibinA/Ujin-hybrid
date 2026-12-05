@@ -71,7 +71,10 @@
       "pir": { "name": "Движение" },
       "in1": { "name": "Вход 1" },
       "in2": { "name": "Вход 2" },
-      "board_voltage": { "name": "Напряжение платы" }
+      "board_voltage": { "name": "Напряжение платы" },
+      "co2": { "name": "Углекислый газ" },
+      "air_pressure": { "name": "Давление" },
+      "air_iaq": { "name": "Качество воздуха" }      
     },
     "switch": {
       "rele1": { "name": "Реле 1" },
