@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Редактор манифеста Ujin</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--line:#d7dde3;--ink:#1c2733;--mut:#5c6b7a;--acc:#1a6fd4;--err:#c0392b;--warn:#b7791f;--ok:#2e7d32;}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#10233c;color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;z-index:10}
+  header b{font-size:15px;margin-right:8px}
+  button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;color:var(--ink)}
+  button:hover{border-color:var(--acc);color:var(--acc)}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.primary:hover{filter:brightness(1.08);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  input,select,textarea{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+  #wrap{max-width:1100px;margin:14px auto;padding:0 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:14px;overflow:hidden}
+  .dev-head,.ver-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#eef2f6;border-bottom:1px solid var(--line);cursor:pointer}
+  .ver-head{background:#e9f1fa}
+  .dev-head .tri,.ver-head .tri{display:inline-block;width:14px;transition:transform .15s}
+  .dev-head.open .tri,.ver-head.open .tri{transform:rotate(90deg)}
+  .dev-head .key,.ver-head .key{color:var(--mut);font-size:12px}
+  .dev-head .spacer,.ver-head .spacer{flex:1}
+  .dev-body,.ver-body{padding:10px 12px}
+  .dev-meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+  .dev-meta label{display:flex;flex-direction:column;font-size:11px;color:var(--mut)}
+  .sec{border:1px solid var(--line);border-radius:8px;margin:8px 0}
+  .sec-head{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#f7f9fb;cursor:pointer;border-radius:8px}
+  .sec-head .tri{display:inline-block;width:12px;transition:transform .15s}
+  .sec-head.open .tri{transform:rotate(90deg)}
+  .sec-head .cnt{color:var(--mut);font-size:12px}
+  .sec-head .add{margin-left:auto;font-size:12px}
+  .sec-body{padding:6px 10px}
+  .row{display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:nowrap}
+  .row .fwrap{display:flex;flex-direction:column;min-width:0}
+  .row .fwrap .fl{font-size:10px;color:var(--mut);line-height:1.2}
+  .row input,.row select{min-width:90px}
+  .row .btns{margin-left:auto;display:flex;gap:4px;flex-shrink:0}
+  .row .del{flex-shrink:0}
+  .row.unclear{background:#fffbe8}
+  .row .toU{font-size:12px}
+  .row .fromU{font-size:12px}
+  .row .mv{font-size:12px;max-width:130px}
+  .hint{color:var(--mut);font-size:12px;padding:2px 2px 6px}
+  #panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+  #panel h3{margin:2px 0 8px;font-size:14px}
+  .err{color:var(--err)} .warn{color:var(--warn)} .ok{color:var(--ok)}
+  .vlist{max-height:180px;overflow:auto;font-size:12px;margin:0;padding-left:18px}
+  #preview{background:#0f1720;color:#d8e4f0;padding:10px;border-radius:8px;font:12px/1.4 ui-monospace,Consolas,monospace;max-height:340px;overflow:auto;white-space:pre}
+  #modal,#importModal,#dictModal{position:fixed;inset:0;background:rgba(10,20,30,.45);display:none;align-items:center;justify-content:center;z-index:50}
+  #modal.show,#importModal.show,#dictModal.show{display:flex}
+  #modal .box,#importModal .box,#dictModal .box{background:#fff;border-radius:10px;padding:14px;width:min(640px,92vw)}
+  #importModal .box{width:min(940px,95vw)}
+  #importArea{width:100%;height:140px;font:12px/1.4 ui-monospace,Consolas,monospace}
+  #importPrev table{border-collapse:collapse;font-size:12px;width:100%}
+  #importPrev td,#importPrev th{border:1px solid var(--line);padding:2px 6px;text-align:left;vertical-align:top}
+  #importPrev .mut{color:var(--mut)}
+  #importPrev .dup{opacity:.5}
+  #modal textarea{width:100%;height:220px;font:12px/1.4 ui-monospace,monospace}
+  .toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#10233c;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;z-index:60}
+  .toast.show{opacity:.95}
+  .dtabs{display:flex;gap:6px;margin-bottom:8px}
+  .dtab{padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .dtab.active{background:#10233c;color:#fff;border-color:#10233c}
+  #dictModal .box{width:min(980px,96vw)}
+  table.dtable{border-collapse:collapse;font-size:12px;width:100%}
+  table.dtable th,table.dtable td{border:1px solid var(--line);padding:3px 5px;text-align:left;vertical-align:middle}
+  table.dtable th{background:#eef3f8}
+  table.dtable input,table.dtable select{width:100%;min-width:56px;font-size:12px;padding:2px 4px;box-sizing:border-box}
+  table.dtable td:last-child{width:30px;text-align:center}
+  .dcard{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+  .dcard .drow{display:flex;gap:6px;margin-bottom:6px}
+  .dcard .drow input{flex:1;font-size:12px;padding:3px 6px;min-width:0}
+  .dsigta{width:100%;height:56px;font:11px/1.4 ui-monospace,Consolas,monospace;box-sizing:border-box}
+</style>
+</head>
+<body>
+<header>
+  <b>UJIN Manifest Editor <span style="opacity:.55;font-size:12px">v6.2 (перечисление → select; автопереименование в моделях)</span></b>
+  <button onclick="document.getElementById('fileInp').click()">📂 Открыть файл</button>
+  <button onclick="openInsert()">Вставить JSON</button>
+  <button onclick="openImport()">Импорт из ответа</button>
+  <button onclick="loadTemplate()">Шаблон v2.1</button>
+  <button onclick="restoreDraft()">Восстановить черновик</button>
+  <button onclick="clearDraft()">Удалить черновик</button>
+  <button id="undoBtn" onclick="undo()" disabled>↩ Отменить (0)</button>
+  <button onclick="openDict()">📖 Словарь</button>
+  <button class="primary" onclick="download()">💾 Скачать JSON</button>
+  <input type="file" id="fileInp" accept=".json,application/json" style="display:none" onchange="onFile(this)">
+</header>
+<div id="wrap">
+  <div id="panel">
+    <h3>Проверка <span id="vSummary" class="ok">— нет данных</span> <button style="float:right" onclick="togglePreview()">Предпросмотр</button></h3>
+    <ul class="vlist" id="vList"></ul>
+  </div>
+  <div id="previewWrap" style="display:none"><pre id="preview"></pre></div>
+  <div id="devices"></div>
+  <button onclick="addDevice()">+ Добавить устройство</button>
+</div>
+<div id="modal"><div class="box">
+  <h3 style="margin:0 0 8px">Вставить JSON манифеста</h3>
+  <textarea id="insertArea" placeholder='{"_meta": ... , "dinrelay_m4": {"base": {...}, "versions": {...}}}'></textarea>
+  <div style="margin-top:8px;text-align:right">
+    <button onclick="closeInsert()">Отмена</button>
+    <button class="primary" onclick="applyInsert()">Загрузить</button>
+  </div>
+</div></div>
+<div id="importModal"><div class="box">
+  <h3 style="margin:0 0 6px">Импорт из ответа устройства</h3>
+  <div class="hint" style="padding:0 0 6px">Вставьте JSON-ответ устройства: {{"header":{{"devName":…,"data":{{…}}}}}} или просто объект data. Плоские ключи data раскладываются по секциям: известные правила → предложения, спорное → unclear. Служебные поля (n, token, csc, stat, hp, time, time-utc) пропускаются. Добавление — в base выбранного устройства; дубликаты по signal пропускаются.</div>
+  <textarea id="importArea" placeholder='{"header":{"devName":"…","data":{…}}}'></textarea>
+  <div id="importCtl" style="display:none;margin-top:6px">
+    <label style="font-size:12px">Устройство: <select id="importDev"></select></label>
+    <span id="importInfo" style="font-size:12px;color:var(--mut);margin-left:8px"></span>
+  </div>
+  <div id="importPrev" style="max-height:300px;overflow:auto;margin-top:6px"></div>
+  <div style="margin-top:8px;text-align:right">
+    <button onclick="closeImport()">Отмена</button>
+    <button onclick="parseImport()">Разобрать</button>
+    <button class="primary" id="importApplyBtn" style="display:none" onclick="applyImport()">Добавить выбранные</button>
+  </div>
+</div></div>
+<div id="dictModal"><div class="box">
+  <h3 style="margin:0 0 6px">Словарь сигналов и модели</h3>
+  <div class="hint" style="padding:0 0 6px">Правки сохраняются в браузере (localStorage) и сразу влияют на классификацию и подбор модели при импорте. «↺ Сбросить» вернёт заводской словарь.</div>
+  <div class="dtabs"><button id="dtabSig" class="dtab active" onclick="dictTab('sig')">Сигналы</button><button id="dtabDev" class="dtab" onclick="dictTab('dev')">Модели</button></div>
+  <div id="dictSigPane" style="max-height:55vh;overflow:auto"></div>
+  <div id="dictDevPane" style="display:none;max-height:55vh;overflow:auto"></div>
+  <div style="margin-top:8px;text-align:right">
+    <button onclick="resetDict()">↺ Сбросить словарь</button>
+    <button class="primary" onclick="closeDict()">Готово</button>
+  </div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const SECTIONS=["switches","binary_sensors","sensors","meters","numbers","lights","valves","climate","buttons","selects","texts","covers","unclear"];
+const SEC_LABEL={switches:"switches",binary_sensors:"binary_sensors",sensors:"sensors",meters:"meters",numbers:"numbers",lights:"lights",valves:"valves",climate:"climate",buttons:"buttons",selects:"selects",texts:"texts",covers:"covers",unclear:"unclear"};
+const FIELDS={
+ switches:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"]],
+ binary_sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"]],
+ sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"]],
+ meters:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"]],
+ numbers:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["min","Min","num"],["max","Max","num"],["step","Step","num"]],
+ lights:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["brightness_max_key","Max из сигнала","text"]],
+ valves:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["alarm_key","Сигнал тревоги","text"]],
+ climate:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"]],
+ buttons:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_bdc"]],
+ selects:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["options","Опции (через запятую)","text"]],
+ texts:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"]],
+ covers:[["signal","Сигнал открыть","text"],["signal_close","Сигнал закрыть","text"],["signal_stop","Сигнал стоп","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"]],
+ unclear:[["signal","Сигнал","text"],["reason","Причина","text"]]
+};
+const BUTTON_DCS=["","RESTART","UPDATE","IDENTIFY"];
+const DCS=["","TEMPERATURE","HUMIDITY","ILLUMINANCE","SIGNAL_STRENGTH","ENERGY","POWER","VOLTAGE","CURRENT","BATTERY","PRESSURE","FREQUENCY"];
+const BDCS=["","MOISTURE","MOTION","OPENING","SMOKE","GAS","VIBRATION","SAFETY"];
+const DC_UNITS={TEMPERATURE:["°C","°F","K"],HUMIDITY:["%"],ILLUMINANCE:["lx"],SIGNAL_STRENGTH:["dBm","dB"],ENERGY:["kWh","Wh","MWh"],POWER:["W","kW"],VOLTAGE:["V","mV"],CURRENT:["A","mA"],BATTERY:["%"],PRESSURE:["hPa","kPa","Pa","bar"],FREQUENCY:["Hz","kHz"]};
+const ALLOWED_CAT={switches:["main","config"],binary_sensors:["main","diagnostic"],sensors:["main","diagnostic"],meters:["main","diagnostic"],numbers:["main","config"],lights:["main","config"],valves:["main","config"],climate:["main","config"],buttons:["main","config","diagnostic"],selects:["config","main"],texts:["config","main"],covers:["main","config"]};
+const SENS_SC=["","MEASUREMENT"];
+const SCS=["","TOTAL_INCREASING","TOTAL","MEASUREMENT"];
+const BUILTIN_SIGNALS={
+"pir-time":["Время последнего движения","ts"],
+"r-dtrl":["Антидребезг кнопок управления","num","ms"],
+"coff-term":["Коррекция","num"],
+"rele1":["Канал управления 1","out"],
+"rele2":["Канал управления 2","out"],
+"in1-inv":["Инвертировать состояние входа 1","sw"],
+"in2-inv":["Инвертировать состояние входа 2","sw"],
+"light-en":["Датчик освещённости установлен","sw"],
+"micvalue":["Текущий уровень датчика звука","sens"],
+"ver":["Версия микропрограммы","id"],
+"tm_rele1":["Таймер реле 1","num","sec"],
+"tint-en":["Собственный датчик температуры для регулирования","sw"],
+"t-en":["Датчик температуры установлен","sw"],
+"in2":["Состояние входа 2","sw"],
+"in2c":["Действие при замыкании входа 2","enum","0-OF/1-1N/2-2N/3-ALN/4-1I/5-2I/6-ALI"],
+"token":["Токен для локального управления","id"],
+"ip":["IP-адрес","id"],
+"inrt2":["Инерционность, канал 2","num","sec"],
+"treg":["Поддерживаемая температура","num","°C"],
+"in2t":["Время изменения состояния порта 2","ts"],
+"en-udp":["Локальный UDP коммуникатор","sw"],
+"in1o":["Действие при размыкании входа 1","enum","0-OF/1-1F/2-2F/3-ALF/4-1I/5-2I/6-ALI"],
+"in1":["Состояние входа 1","sw"],
+"adc":["Значение АЦП","sens"],
+"in1c":["Действие при замыкании входа 1","enum","0-OF/1-1N/2-2N/3-ALN/4-1I/5-2I/6-ALI"],
+"in1t":["Время изменения состояния порта 1","ts"],
+"tcp-state":["Состояние сокетов","diag"],
+"hum":["Влажность воздуха","sens","%","HUMIDITY"],
+"aref":["Порог АЦП для изменения состояния входа","num"],
+"in2o":["Действие при размыкании входа 2","enum","0-OF/1-1F/2-2F/3-ALF/4-1I/5-2I/6-ALI"],
+"en-tcp":["Облачный TCP коммуникатор","sw"],
+"pir-en":["Датчик движения установлен","sw"],
+"mic-en":["Датчик звука установлен","sw"],
+"micwnd":["Длительность окна замера микрофона","num","ms"],
+"inrt1":["Инерционность, канал 1","num","sec"],
+"cur-ch":["Канал WiFi","diag"],
+"term-en":["Датчик температуры и влажности установлен","sw"],
+"pir":["Датчик движения","sw"],
+"rssi":["Уровень сигнала","diag","%","SIGNAL_STRENGTH"],
+"sex-en":["Датчик температуры пола установлен","sw"],
+"coff-ntc":["Коррекция NTC датчика","num"],
+"push1":["Кнопка управления 1","ts"],
+"led-stat":["Индикация","num"],
+"time-utc":["Смещение часового пояса","num","min"],
+"stat":["Состояние работы устройства","serv"],
+"term-sex":["Температура пола","sens","°C","TEMPERATURE"],
+"mictime":["Время срабатывания датчика звука","ts"],
+"led-adpt":["Адаптивная подсветка","sw"],
+"ntc-beta":["Коэффициент B датчика температуры NTC","num"],
+"push2":["Кнопка управления 2","ts"],
+"ntc-res":["Сопротивление датчика температуры NTC","num"],
+"mic-tm-set":["Порог срабатывания датчика звука","num","ms"],
+"en-log":["Режим логирования","sw"],
+"term":["Температура воздуха","sens","°C","TEMPERATURE"],
+"treg-en":["Включить регулирование температуры","sw"],
+"capt-ir-raw":["Режим захвата команды ИК пульта","sw"],
+"hp":["Свободная память","diag","byte"],
+"cs":["Интервал контрольных сеансов","num","sec"],
+"time":["Встроенные часы","ts"],
+"rele1-inv":["Управление реле 1 инвертировано","sw"],
+"rele2-inv":["Управление реле 2 инвертировано","sw"],
+"ping":["Пинг серверов","serv"],
+"light":["Освещённость","sens","%","ILLUMINANCE"],
+"led-bright":["Яркость индикации","num"],
+"scen":["Выполнить сценарий","btn"],
+"upd-scen":["Время обновления сценариев","ts"],
+"tmxs2":["Ограничение температуры нагревателя","num","°C"],
+"tb-type":["Источник показаний температуры","enum","off/air/ext"],
+"uniq_id":["Уникальный идентификатор запроса","id"],
+"terev":["Действие при ошибке датчика температуры","num"],
+"thiev":["Действие при повышении температуры","num"],
+"tlwev":["Действие при понижении температуры","num"],
+"in1tc":["Таймер при замыкании входа 1","num","sec"],
+"in2tc":["Таймер при замыкании входа 2","num","sec"],
+"in1to":["Таймер при размыкании входа 1","num","sec"],
+"in2to":["Таймер при размыкании входа 2","num","sec"],
+"in1ct":["Действие при истечении таймера на замыкание входа 1","num"],
+"in2ct":["Действие при истечении таймера на замыкание входа 2","num"],
+"in1ot":["Действие при истечении таймера на размыкание входа 1","num"],
+"in2ot":["Действие при истечении таймера на размыкание входа 2","num"],
+"reg-term":["Средняя температура датчика","sens","°C","TEMPERATURE"],
+"pwr-in":["Входное напряжение","diag"],
+"tmr-aoff2":["Время до автовыключения освещения, канал 2","num","min"],
+"pwr-brd":["Напряжение питания драйвера","diag"],
+"hw-pb":["Тип платы питания","id"],
+"fw-pb":["Версия микропрограммы платы питания","id"],
+"pb-en":["Подключена дополнительная плата питания","sw"],
+"rele-wt":["Заданное состояние нагревателя","sw"],
+"sn-btn2-en":["Сенсорная кнопка 2 установлена","sw"],
+"push-w":["Сенсорная кнопка","ts"],
+"push-w2":["Нижняя правая сенсорная кнопка","ts"],
+"s":["Размер основного пакета","serv"],
+"rsrv":["Резервное поле","serv"],
+"ai-al":["Расчётный уровень освещённости","sens","%"],
+"mts":["Порог срабатывания датчика звука","num","ms"],
+"rele-t":["В данный момент подогрев","sw"],
+"mt":["Время срабатывания датчика звука","ts"],
+"mv":["Текущий уровень датчика звука","sens"],
+"tf":["Есть актуальные показания температуры воздуха","sw"]};
+const BUILTIN_DEVICES=[
+["Мультисенсор SAPFIR","msensor_m2","uniq_id:rw,ver:r,cs:rw,light:r,light-en:rw,led-adpt:rw,capt-ir-raw:rw,term:r,hum:r,coff-term:rw,term-en:r,pir-en:r,mic-en:r,led-bright:rw,en-udp:rw,en-tcp:r,en-log:rw,led-stat:rw,time-utc:rw,ping:r,tcp-state:r,cur-ch:r,rsrv:r,token:r,ip:r,time:r,stat:r,rssi:r,hp:r,mic-tm-set:rw,micwnd:rw,mictime:r,micvalue:r"],
+["2-х канальное реле SAPFIR","dinRelay_m2","uniq_id:rw,ver:r,cs:rw,tm_rele1:rw,rele1:rw,tm_rele2:rw,rele2:rw,rele1-inv:rw,rele2-inv:rw,r-dtrl:rw,inrt1:rw,inrt2:rw,in1:r,in2:r,adc:r,in1t:r,in2t:rw,term-sex:r,sex-en:r,t-en:r,tb-type:rw,treg-en:rw,tint-en:rw,treg:rw,tmxs2:rw,terev:rw,thiev:rw,tlwev:rw,en-udp:rw,en-tcp:r,time-utc:rw,upd-scen:rw,in1-inv:rw,in2-inv:rw,in1c:rw,in1o:rw,in2c:rw,in2o:rw,in1tc:rw,in2tc:rw,in1to:rw,in2to:rw,in1ct:rw,in2ct:rw,in1ot:rw,in2ot:rw,aref:rw,coff-ntc:rw,ntc-res:rw,ntc-beta:rw,scen:rw,hp:r,push1:r,push2:r,token:r"],
+["Диммер - выключатель SAPFIR","sdimmer_m2","pir-time:r,light-en:rw,pwr-in:r,tmr-aoff2:r,pwr-brd:r,hum:r,pir-en:r,hw-pb:r,fw-pb:r,pb-en:r,lamp_a1:rw,term-en:r,brd-term:r,pir:r,lamp_a2:rw,rssi:r,sn-btn2-en:rw,push-w:r,term:r,capt-ir-raw:rw,cs:rw,time:r,ping:r,s:r,ai-al:r,tmr-aoff1:r,scen:rw,mts:rw,mt:r,mv:r,token:r"],
+["Датчик протечки беспроводной SAPFIR","ldsensor_m2","light-en:rw,ver:r,tcp-state:r,pir-en:r,mic-en:r,cur-ch:r,term-en:r,rssi:r,capt-ir-raw:rw,hp:r,cs:rw,time:r,ping:r,token:r"],
+["Термостат - регулятор тепла SAPFIR","termostat_m2","reg-term:r,light-en:rw,hum:r,pir-en:r,mic-en:r,term-en:r,rssi:r,rele-wt:rw,sex-en:r,term-sex:r,sn-btn2-en:rw,push-w:r,push-w2:r,term:r,capt-ir-raw:rw,cs:rw,time:r,ping:r,s:r,scen:rw,rele-t:r,tf:r,token:r"],
+["Умная внешняя розетка SAPFIR","sonoff_ext_socket","reg-term:r,light-en:rw,hum:r,pir-en:r,mic-en:r,term-en:r,rssi:r,rele-wt:rw,sex-en:r,term-sex:r,sn-btn2-en:rw,push-w:r,push-w2:r,term:r,capt-ir-raw:rw,cs:rw,time:r,ping:r,s:r,scen:rw,rele-t:r,tf:r,token:r"]];
+const DICT_KEY="ujin_dict_v1";
+let SIGNALS={},DEVICES=[],DEV_SIG=[];
+function parseSigList(str){const o={};String(str||"").split(",").forEach(x=>{const p=x.trim().split(":");if(!p[0])return;o[p[0]]=(p[1]==="rw");});return o;}
+function rebuildDevSig(){DEV_SIG=DEVICES.map(d=>parseSigList(d[2]));}
+function saveDict(){try{localStorage.setItem(DICT_KEY,JSON.stringify({sig:SIGNALS,dev:DEVICES}));}catch(e){}}
+function loadDict(){
+  SIGNALS=JSON.parse(JSON.stringify(BUILTIN_SIGNALS));
+  DEVICES=JSON.parse(JSON.stringify(BUILTIN_DEVICES));
+  try{const s=localStorage.getItem(DICT_KEY);
+    if(s){const o=JSON.parse(s);
+      if(o.sig&&typeof o.sig==="object"&&!Array.isArray(o.sig))SIGNALS=o.sig;
+      if(Array.isArray(o.dev)&&o.dev.length)DEVICES=o.dev;
+    }}catch(e){}
+  rebuildDevSig();
+}
+function resetDict(){
+  if(!confirm("Сбросить словарь к заводскому? Пользовательские сигналы и модели будут удалены."))return;
+  try{localStorage.removeItem(DICT_KEY);}catch(e){}
+  SIGNALS=JSON.parse(JSON.stringify(BUILTIN_SIGNALS));
+  DEVICES=JSON.parse(JSON.stringify(BUILTIN_DEVICES));
+  rebuildDevSig();saveDict();renderDictTabs();
+  toast("Словарь сброшен к заводскому.");
+}
+loadDict();
+const DEFAULT_REASON="Назначение не подтверждено.";
+let manifest=null, undoStack=[], openDevs={}, openSecs={};
+const $=id=>document.getElementById(id);
+
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
+
+// snapshot хранит и UI-состояние (openDevs/openSecs), чтобы undo возвращал вид.
+function snapshot(){
+  undoStack.push(JSON.stringify({manifest, openDevs, openSecs}));
+  if(undoStack.length>30)undoStack.shift();
+  updateUndoBtn();
+}
+function updateUndoBtn(){const b=$("undoBtn");b.disabled=!undoStack.length;b.textContent="↩ Отменить ("+undoStack.length+")";}
+function undo(){
+  if(!undoStack.length)return;
+  const s=JSON.parse(undoStack.pop());
+  manifest=s.manifest; openDevs=s.openDevs||{}; openSecs=s.openSecs||{};
+  saveDraft(); render(); updateUndoBtn(); toast("Изменение отменено");
+}
+function sigKey(s){return String(s||"").replace(/[^A-Za-z0-9]+/g,"_");}
+
+function emptyBase(){const o={};SECTIONS.forEach(s=>o[s]=[]);return o;}
+function newDeviceObj(){return {device_name:"Новое устройство",manufacturer:"Ujin",model:"",base:emptyBase(),versions:{}};}
+
+/* нормализация плоского манифеста → base + versions (сохраняет существующие versions) */
+function normalize(obj){
+  Object.keys(obj).forEach(k=>{
+    if(k==="_meta"||k==="_integration")return;
+    const d=obj[k];
+    if(typeof d!=="object"||d===null||Array.isArray(d))return;
+    if(!d.base){
+      const b={};SECTIONS.forEach(s=>{b[s]=Array.isArray(d[s])?d[s]:[];delete d[s];});
+      d.base=b;
+    }
+    if(!d.versions||typeof d.versions!=="object"||Array.isArray(d.versions))d.versions={};
+    SECTIONS.forEach(s=>{if(!Array.isArray(d.base[s]))d.base[s]=[];});
+    Object.keys(d.versions).forEach(v=>{
+      const vv=d.versions[v];
+      if(typeof vv!=="object"||Array.isArray(vv)||vv===null){delete d.versions[v];return;}
+      SECTIONS.forEach(s=>{if(!Array.isArray(vv[s]))vv[s]=[];});
+    });
+  });
+}
+function containersOf(dev){const list=[{ct:"base",vid:null,obj:dev.base}];
+  Object.keys(dev.versions||{}).forEach(v=>list.push({ct:"ver",vid:v,obj:dev.versions[v]}));return list;}
+function contObj(dev,ct,vid){return ct==="base"?dev.base:dev.versions[vid];}
+function sKey(k,ct,vid,sec){return k+"|"+ct+"|"+(vid||"")+"|"+sec;}
+
+function makeEntity(sec,signal){
+  const base={signal:signal};
+  switch(sec){
+    case"switches":return Object.assign(base,{name_key:sigKey(signal),category:"main",icon:"mdi:tune-vertical"});
+    case"binary_sensors":return Object.assign(base,{name_key:sigKey(signal),category:"main",device_class:""});
+    case"sensors":return Object.assign(base,{name_key:sigKey(signal),category:"main",device_class:"",unit:"",state_class:""});
+    case"meters":return Object.assign(base,{name_key:sigKey(signal),category:"main",device_class:"",unit:"",state_class:""});
+    case"numbers":return Object.assign(base,{name:signal,category:"config",icon:"",min:0,max:100,step:1});
+    case"lights":return Object.assign(base,{name_key:sigKey(signal),category:"main",brightness_max_key:""});
+    case"valves":return Object.assign(base,{name_key:sigKey(signal),category:"main",icon:"",alarm_key:""});
+    case"climate":return Object.assign(base,{name:signal,category:"main"});
+    case"buttons":return Object.assign(base,{name_key:sigKey(signal),category:"main",device_class:""});
+    case"selects":return Object.assign(base,{name_key:sigKey(signal),category:"config",options:""});
+    case"texts":return Object.assign(base,{name_key:sigKey(signal),category:"config"});
+    case"covers":return Object.assign(base,{name_key:sigKey(signal),category:"main",signal_close:"",signal_stop:""});
+  }
+  return Object.assign(base,{});
+}
+
+/* ---------- перемещение: секция <-> unclear (с проверкой дубликата) ---------- */
+function moveToUnclear(dev,ct,vid,sec,i){
+  const d=manifest[dev];if(!d)return;
+  const arr=contObj(d,ct,vid)[sec];if(!arr||!arr[i])return;
+  const ent=arr[i];
+  const c=contObj(d,ct,vid);
+  const u=c.unclear||(c.unclear=[]);
+  if(u.some(x=>x.signal===ent.signal)){toast("«"+(ent.signal||"?")+"» уже в unclear");return;}
+  snapshot();
+  arr.splice(i,1);
+  u.push({signal:ent.signal||"",reason:DEFAULT_REASON});
+  saveDraft();render();
+  toast("«"+(ent.signal||"?")+"» перенесено в unclear (напишите причину)");
+}
+function moveFromUnclear(dev,ct,vid,i){
+  const d=manifest[dev];if(!d)return;
+  const u=contObj(d,ct,vid).unclear;if(!u||!u[i])return;
+  const sel=document.querySelector('select[data-fromU="'+dev+"|"+ct+"|"+(vid||"")+"|"+i+'"]');
+  const sec=sel?sel.value:"switches";
+  const ent=u[i];
+  const c=contObj(d,ct,vid);
+  const arr=c[sec]||(c[sec]=[]);
+  if(arr.some(x=>x.signal===ent.signal)){toast("«"+(ent.signal||"?")+"» уже есть в "+SEC_LABEL[sec]);return;}
+  snapshot();
+  u.splice(i,1);
+  arr.push(makeEntity(sec,ent.signal||""));
+  if(sec==="selects"){const s=SIGNALS[ent.signal];if(s&&s[1]==="enum"&&s[2])arr[arr.length-1].options=enumToOptions(s[2]);}
+  saveDraft();render();
+  toast("«"+(ent.signal||"?")+"» → "+SEC_LABEL[sec]+": заполните поля");
+}
+
+/* ---------- перемещение между контейнерами: base <-> версии (с проверкой дубликата) ---------- */
+function moveContainer(dev,fromCt,fromVid,sec,i){
+  const sel=document.querySelector('select[data-mv="'+dev+"|"+fromCt+"|"+(fromVid||"")+"|"+sec+"|"+i+'"]');
+  if(!sel||!sel.value){toast("Выберите, куда перенести");return;}
+  const d=manifest[dev];if(!d)return;
+  const from=contObj(d,fromCt,fromVid);
+  const arr=from[sec];if(!arr||!arr[i])return;
+  let toObj,label;
+  if(sel.value==="base"){toObj=d.base;label="base";}
+  else{
+    if(!d.versions||!d.versions[sel.value]){toast("Версия не найдена");return;}
+    toObj=d.versions[sel.value];label="версия "+sel.value;
+  }
+  const dest=toObj[sec]||(toObj[sec]=[]);
+  const ent=arr[i];
+  if(dest.some(x=>x.signal===ent.signal)){toast("В «"+label+"» уже есть «"+(ent.signal||"?")+"»");return;}
+  snapshot();
+  arr.splice(i,1);
+  dest.push(ent);
+  saveDraft();render();
+  toast("«"+(ent.signal||"?")+"» → "+label);
+}
+
+/* ---------- поля ---------- */
+function getEntity(d){
+  const dev=manifest[d.dev];if(!dev)return null;
+  const c=contObj(dev,d.ct,d.vid);if(!c)return null;
+  const obj=c[d.sec];if(!Array.isArray(obj))return null;
+  return obj[+d.i]||null;
+}
+function updField(el){
+  const d=el.dataset;
+  if(d.scope==="meta"){manifest._meta[d.k]=el.value;saveDraft();revalidate();return;}
+  if(d.scope==="intg"){
+    try{manifest._integration=JSON.parse(el.value);}
+    catch(e){manifest._integration=el.value;}
+    saveDraft();revalidate();return;
+  }
+  if(d.scope==="dev"){manifest[d.dev][d.k]=el.value;saveDraft();revalidate();return;}
+  const obj=getEntity(d);
+  if(!obj)return;
+  if(d.t==="num"){obj[d.k]=el.value===""?"":parseFloat(el.value);}
+  else obj[d.k]=el.value;
+  saveDraft();revalidate();
+}
+
+/* ---------- CRUD ---------- */
+function addDevice(){snapshot();let n=1,key="new_device";while(manifest[key])key="new_device_"+(++n);
+  manifest[key]=newDeviceObj();manifest[key].model=key;
+  openDevs[key]=true;saveDraft();render();}
+function removeDevice(key){snapshot();delete manifest[key];saveDraft();render();toast("Устройство удалено — можно вернуть через ↩");}
+function getSecArr(dev,ct,vid,sec){const d=manifest[dev];if(!d)return null;return contObj(d,ct,vid)[sec];}
+function addEntity(dev,ct,vid,sec){const arr=getSecArr(dev,ct,vid,sec);if(!arr)return;
+  snapshot();arr.push(makeEntity(sec,""));openSecs[sKey(dev,ct,vid,sec)]=true;saveDraft();render();
+  const inputs=document.querySelectorAll('input[data-dev="'+dev+'"][data-ct="'+ct+'"][data-vid="'+(vid||"")+'"][data-sec="'+sec+'"][data-i="'+(arr.length-1)+'"][data-k="signal"]');
+  if(inputs[0])inputs[0].focus();}
+function removeEntity(dev,ct,vid,sec,i){const arr=getSecArr(dev,ct,vid,sec);if(!arr)return;
+  snapshot();arr.splice(i,1);saveDraft();render();toast("Строка удалена — можно вернуть через ↩");}
+function addVersion(dev){const v=(prompt("Номер версии (например, 1.87):","")||"").trim();if(!v)return;
+  const d=manifest[dev];if(!d)return;
+  d.versions=d.versions||{};
+  if(d.versions[v]){toast("Версия «"+v+"» уже есть");return;}
+  snapshot();
+  d.versions[v]=emptyBase();
+  openSecs[sKey(dev,"ver",v)]=false;
+  saveDraft();render();toast("Добавлена версия "+v);}
+function removeVersion(dev,vid){snapshot();delete manifest[dev].versions[vid];saveDraft();render();toast("Версия удалена — можно вернуть через ↩");}
+function toggleDev(k){openDevs[k]=!openDevs[k];render();}
+function toggleSec(k,ct,vid,sec){const key=sKey(k,ct,vid,sec);openSecs[key]=!openSecs[key];render();}
+function toggleVer(k,v){const key=sKey(k,"ver",v);openSecs[key]=!openSecs[key];render();}
+
+/* ---------- загрузка ---------- */
+function onFile(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>loadJson(r.result,f.name);r.readAsText(f);inp.value="";}
+function loadJson(text,label){
+  let obj;try{obj=JSON.parse(text);}catch(e){toast("Ошибка JSON: "+e.message);return;}
+  normalize(obj);
+  manifest=obj;undoStack=[];updateUndoBtn();
+  Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration")openDevs[k]=true;});
+  openSecs={};
+  saveDraft();render();toast((label?label+": ":"")+"загружено");}
+function openInsert(){$("modal").classList.add("show");}
+function closeInsert(){$("modal").classList.remove("show");}
+function applyInsert(){const t=$("insertArea").value;closeInsert();loadJson(t,"Вставленный JSON");}
+function loadTemplate(){loadJson(JSON.stringify(TEMPLATE,null,2),"Шаблон v2.1");}
+
+/* ---------- черновик ---------- */
+function saveDraft(){try{localStorage.setItem("ujin_manifest_draft",JSON.stringify(manifest));}catch(e){}}
+function restoreDraft(){const s=localStorage.getItem("ujin_manifest_draft");
+  if(!s){toast("Черновик не найден");return;}loadJson(s,"Черновик");}
+function clearDraft(){localStorage.removeItem("ujin_manifest_draft");toast("Черновик удалён");}
+
+/* ---------- валидация ---------- */
+function revalidate(){
+  if(!manifest){$("vSummary").textContent="— нет данных";return;}
+  const errs=[],warns=[];
+  let o;try{o=JSON.parse(JSON.stringify(manifest));}catch(e){errs.push("JSON не сериализуем");o=manifest;}
+  if(!o._meta)errs.push("_meta: секция отсутствует");
+  if(!o._integration)errs.push("_integration: секция отсутствует");
+  else if(typeof o._integration!=="object"||Array.isArray(o._integration))
+    errs.push("_integration: должен быть объектом (не строкой)");
+  Object.keys(o).forEach(k=>{
+    if(k==="_meta"||k==="_integration")return;
+    const dev=o[k];
+    if(typeof dev!=="object"||dev===null||Array.isArray(dev)){errs.push(k+": устройство должно быть объектом");return;}
+    if(!dev.device_name)warns.push(k+": нет device_name");
+    if(!dev.base||typeof dev.base!=="object"||Array.isArray(dev.base)){errs.push(k+": отсутствует base");return;}
+    containersOf(dev).forEach(C=>{
+      SECTIONS.forEach(sec=>{
+        const arr=C.obj[sec];if(!Array.isArray(arr))return;
+        const seen={};
+        arr.forEach((e,i)=>{
+          const tag=k+"."+C.ct+(C.vid?"("+C.vid+")":"")+"."+sec+"["+(i+1)+"]";
+          if(!e.signal)errs.push(tag+": пустой signal");
+          else{
+            if(seen[e.signal])errs.push(tag+": дубликат сигнала «"+e.signal+"» внутри секции");
+            seen[e.signal]=1;
+            if(sec==="unclear"&&!String(e.reason||"").trim())errs.push(tag+" («"+e.signal+"»): пустая причина в unclear");
+            const inU=(C.obj.unclear||[]).some(u=>u.signal===e.signal);
+            if(sec!=="unclear"&&inU)warns.push(tag+" («"+e.signal+"»): сигнал есть и в unclear — кодом не читается");
+          }
+          if(sec!=="unclear"&&e.category!==undefined&&e.category!==""){
+            const ok=(ALLOWED_CAT[sec]||[]);
+            if(ok.indexOf(e.category)<0)
+              errs.push(tag+": category="+(e.category||"")+" недопустима для "+sec+" (можно: "+ok.join("/")+")");
+          }
+          if(sec==="numbers"&&e.min!==undefined&&e.max!==undefined&&e.min!==""&&e.max!==""&&e.min>e.max)
+            errs.push(tag+": min > max");
+          if(sec==="numbers"&&e.step!==undefined&&e.step!==""&&e.step!==null&&Number(e.step)<=0)
+            errs.push(tag+": step должен быть больше 0");
+          if((sec==="switches"||sec==="lights"||sec==="valves"||sec==="buttons"||sec==="selects"||sec==="texts"||sec==="covers")&&!e.name_key&&!e.name)
+            warns.push(tag+": нет name_key/name");
+          if((sec==="sensors"||sec==="meters")&&e.device_class&&e.unit&&DC_UNITS[e.device_class]&&!DC_UNITS[e.device_class].includes(e.unit))
+            warns.push(tag+": unit «"+e.unit+"» не соответствует device_class "+e.device_class+" (обычно: "+DC_UNITS[e.device_class].join(", ")+")");
+          if(sec==="sensors"&&e.device_class&&DC_UNITS[e.device_class]&&!e.state_class)
+            warns.push(tag+": измеряемый класс "+e.device_class+" без state_class — не попадёт в долгосрочную статистику");
+          if(sec==="meters"&&(!e.unit||!e.state_class))
+            errs.push(tag+": meter без unit/state_class — в HA он не попадёт в статистику");
+          if(sec==="buttons"){
+            if(e.device_class&&!BUTTON_DCS.includes(e.device_class))
+              errs.push(tag+": device_class кнопки «"+e.device_class+"» не из списка RESTART/UPDATE/IDENTIFY");
+            if(e.category==="diagnostic"&&e.device_class!=="IDENTIFY")
+              errs.push(tag+": diagnostic у кнопки допустим только с классом IDENTIFY");
+          }
+          if(sec==="selects"&&(!e.options||!String(e.options).trim()))
+            errs.push(tag+": у select пустой список options");
+          if(sec==="covers"&&!e.signal_close)
+            warns.push(tag+": нет сигнала закрытия — крышка сможет только открываться");
+        });
+      });
+      if(C.ct==="ver"){
+        const anyDelta=SECTIONS.some(s=>Array.isArray(C.obj[s])&&C.obj[s].length);
+        if(!anyDelta)warns.push(k+".versions["+C.vid+"]: пустая дельта — версия повторяет base");
+      }
+    });
+  });
+  $("vSummary").innerHTML=errs.length?'<span class="err">Ошибок: '+errs.length+'</span> ':'<span class="ok">Ошибок нет</span> ';
+  $("vSummary").innerHTML+=warns.length?'<span class="warn">Предупреждений: '+warns.length+'</span>':'<span class="ok">, предупреждений нет</span>';
+  const list=errs.map(e=>'<li class="err">'+esc(e)+"</li>").concat(warns.map(w=>'<li class="warn">'+esc(w)+"</li>"));
+  $("vList").innerHTML=list.length?list.join(""):'<li class="ok">Всё в порядке</li>';}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+
+/* ---------- рендер ---------- */
+function selOpt(list,cur){return list.map(v=>'<option value="'+v+'"'+(v===cur?" selected":"")+">"+(v||"—")+"</option>").join("");}
+
+function fieldInput(dev,ct,vid,sec,i,e,f,type){
+  const val=e[f[0]]===undefined?"":e[f[0]];
+  const ds='data-dev="'+dev+'" data-ct="'+ct+'" data-vid="'+(vid||"")+'" data-sec="'+sec+'" data-i="'+i+'" data-k="'+f[0]+'"';
+  let ctl;
+  if(type==="sel_cat")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(ALLOWED_CAT[sec]||[],val)+"</select>";
+  else if(type==="sel_dc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(sec==="binary_sensors"?BDCS:DCS,val)+"</select>";
+  else if(type==="sel_bdc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(BUTTON_DCS,val)+"</select>";
+  else if(type==="sel_sc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(sec==="sensors"?SENS_SC:SCS,val)+"</select>";
+  else if(type==="num")ctl='<input type="number" step="any" style="width:70px" value="'+esc(val)+'" '+ds+' oninput="updField(this)" data-scope="ent">';
+  else ctl='<input type="text" list="sigs_all" value="'+esc(val)+'" style="width:130px" '+ds+' oninput="updField(this)" data-scope="ent">';
+  return '<span class="fwrap"><span class="fl">'+f[1]+"</span>"+ctl+"</span>";}
+
+function moveCtl(dev,ct,vid,sec,i){
+  const d=manifest[dev]||{};
+  const vkeys=Object.keys(d.versions||{});
+  const ds='data-mv="'+dev+"|"+ct+"|"+(vid||"")+"|"+sec+"|"+i+'"';
+  let opts;
+  if(ct==="base"){
+    if(!vkeys.length)opts='<option value="">— нет версий —</option>';
+    else opts='<option value="">в версию…</option>'+vkeys.map(v=>'<option value="'+v+'">'+v+"</option>").join("");
+  }else{
+    const others=vkeys.filter(x=>x!==vid);
+    opts='<option value="">перенести в…</option><option value="base">base</option>'+others.map(v=>'<option value="'+v+'">'+v+"</option>").join("");
+  }
+  return '<select class="mv" '+ds+' title="Перенести в другой контейнер">'+opts+"</select>"
+    +'<button class="fromU" title="Перенести в выбранный контейнер" onclick="moveContainer(\''+dev+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\','+i+')">⇨</button>';
+}
+
+function renderSections(k,ct,vid,cobj){
+  let h="";
+  SECTIONS.forEach(sec=>{
+    const arr=Array.isArray(cobj[sec])?cobj[sec]:[];
+    const so=!!openSecs[sKey(k,ct,vid,sec)];
+    h+='<div class="sec" data-card="sec" data-key="'+sKey(k,ct,vid,sec)+'"><div class="sec-head'+(so?" open":"")+'" onclick="toggleSec(\''+k+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\')">'
+      +'<span class="tri">▸</span><b>'+SEC_LABEL[sec]+'</b><span class="cnt">'+arr.length+"</span>"
+      +'<button class="add" onclick="event.stopPropagation();addEntity(\''+k+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\')">+ добавить</button></div>';
+    if(so){
+      h+='<div class="sec-body">';
+      if(!arr.length)h+='<div class="hint">пусто</div>';
+      arr.forEach((e,i)=>{
+        const isU=sec==="unclear";
+        h+='<div class="row'+(isU?" unclear":"")+'" data-card="row">';
+        FIELDS[sec].forEach(f=>{h+=fieldInput(k,ct,vid,sec,i,e,f,f[2]);});
+        h+='<span class="btns">';
+        if(!isU)h+='<button class="toU" title="Перенести в unclear" onclick="moveToUnclear(\''+k+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\','+i+')">⤵ unclear</button>';
+        else{
+          h+='<select data-fromU="'+k+"|"+ct+"|"+(vid||"")+"|"+i+'" title="Куда перенести">'
+            +SECTIONS.filter(s=>s!=="unclear").map(s=>'<option value="'+s+'">'+SEC_LABEL[s]+"</option>").join("")+"</select>"
+            +'<button class="fromU" title="Перенести в выбранную секцию" onclick="moveFromUnclear(\''+k+'\',\''+ct+'\',\''+(vid||"")+'\','+i+')">→</button>';
+        }
+        h+=moveCtl(k,ct,vid,sec,i);
+        h+='<button class="del" title="Удалить строку" onclick="removeEntity(\''+k+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\','+i+')">✕</button></span></div>';
+      });
+      h+="</div>";
+    }
+    h+="</div>";
+  });
+  return h;
+}
+
+function render(){
+  const host=$("devices");if(!manifest){host.innerHTML='<div class="hint">Загрузите файл, вставьте JSON или нажмите «Шаблон v2.1».</div>';revalidate();return;}
+  const sigs=new Set();
+  Object.keys(manifest).forEach(k=>{
+    if(k==="_meta"||k==="_integration")return;
+    const dv=manifest[k]||{};
+    const objs=[dv.base||{}].concat(Object.keys(dv.versions||{}).map(vk=>dv.versions[vk]||{}));
+    objs.forEach(obj=>SECTIONS.forEach(sec=>(obj[sec]||[]).forEach(en=>{if(en&&en.signal)sigs.add(en.signal);})));
+  });
+  const dl='<datalist id="sigs_all">'+Array.from(sigs).sort().map(s=>'<option value="'+s+'">').join("")+"</datalist>";
+  let h=dl;
+  h+='<div style="margin-bottom:10px">🔍 <input type="text" id="filter" placeholder="Фильтр по сигналу/имени…" oninput="applyFilter()"></div>';
+  Object.keys(manifest).forEach(k=>{
+    if(k==="_meta"||k==="_integration")return;
+    const dev=manifest[k]||{};
+    const open=!!openDevs[k];
+    h+='<div class="card" data-card="dev" data-key="'+k+'"><div class="dev-head'+(open?" open":"")+'" onclick="toggleDev(\''+k+'\')">'
+      +'<span class="tri">▸</span><b>'+(dev.device_name||k)+"</b><span class='key'>["+esc(k)+"]</span>"
+      +'<span class="spacer"></span><button class="del" onclick="event.stopPropagation();removeDevice(\''+k+'\')" title="Удалить устройство">🗑</button></div>';
+    if(open){
+      h+='<div class="dev-body"><div class="dev-meta">'
+        +'<label>device_name<input type="text" value="'+esc(dev.device_name||"")+'" data-scope="dev" data-dev="'+k+'" data-k="device_name" oninput="updField(this)"></label>'
+        +'<label>manufacturer<input type="text" value="'+esc(dev.manufacturer||"")+'" data-scope="dev" data-dev="'+k+'" data-k="manufacturer" oninput="updField(this)"></label>'
+        +'<label>model<input type="text" value="'+esc(dev.model||"")+'" data-scope="dev" data-dev="'+k+'" data-k="model" oninput="updField(this)"></label>'
+        +"</div>";
+      h+='<div style="margin:2px 0 4px;color:var(--mut);font-size:12px"><b>base</b> — общий набор сущностей для всех версий</div>';
+      h+=renderSections(k,"base",null,dev.base);
+      const vers=dev.versions||{};
+      const vkeys=Object.keys(vers);
+      h+='<div style="margin:10px 0 4px;color:var(--mut);font-size:12px"><b>versions</b> — дельты: сущность по совпадению signal переопределяет base, новая — добавляется; секции без отличий можно не указывать. Сущности можно переносить между base и версиями кнопкой ⇨</div>';
+      if(!vkeys.length)h+='<div class="hint">версий нет — действует только base</div>';
+      vkeys.forEach(v=>{
+        const so=!!openSecs[sKey(k,"ver",v)];
+        h+='<div class="card" data-card="ver" data-key="'+k+"|ver|"+v+'"><div class="ver-head'+(so?" open":"")+'" onclick="toggleVer(\''+k+'\',\''+v+'\')">'
+          +'<span class="tri">▸</span><b>Версия '+esc(v)+'</b><span class="key">— дельта над base</span>'
+          +'<span class="spacer"></span><button class="del" onclick="event.stopPropagation();removeVersion(\''+k+'\',\''+v+'\')" title="Удалить версию">🗑</button></div>';
+        if(so)h+='<div class="ver-body">'+renderSections(k,"ver",v,vers[v])+"</div>";
+        h+="</div>";
+      });
+      h+='<button onclick="addVersion(\''+k+'\')">+ добавить версию</button>';
+      h+="</div>";
+    }
+    h+="</div>";
+  });
+  h+='<div class="card"><div class="sec-head open" style="cursor:default"><b>_meta / _integration</b></div><div class="sec-body">';
+  const m=manifest._meta||{};
+  ["manifest_version","created","integration_version"].forEach(fk=>{
+    h+='<label style="display:inline-flex;flex-direction:column;font-size:11px;color:var(--mut);margin-right:8px">'+fk
+      +'<input type="text" value="'+esc(m[fk]||"")+'" data-scope="meta" data-k="'+fk+'" oninput="updField(this)"></label>';});
+  h+='<div style="margin-top:6px"><label style="display:block;font-size:11px;color:var(--mut)">_integration (JSON)</label>'
+    +'<textarea id="intgArea" style="width:100%;height:110px;font:12px/1.4 ui-monospace,monospace" data-scope="intg" oninput="updField(this)">'
+    +esc(typeof manifest._integration==="string"?manifest._integration:JSON.stringify(manifest._integration||{},null,2))+"</textarea></div>";
+  h+="</div></div>";
+  host.innerHTML=h;revalidate();}
+
+function applyFilter(){const q=$("filter").value.trim().toLowerCase();
+  document.querySelectorAll('[data-card="row"]').forEach(r=>{r.style.display=!q||r.textContent.toLowerCase().includes(q)?"":"none";});
+  document.querySelectorAll('[data-card="sec"]').forEach(s=>{const any=[...s.querySelectorAll('[data-card="row"]')].some(r=>r.style.display!=="none");s.style.display=!q||any?"":"none";});
+  document.querySelectorAll('[data-card="ver"]').forEach(v=>{const any=[...v.querySelectorAll('[data-card="sec"]')].some(s=>s.style.display!=="none");v.style.display=!q||any?"":"none";});
+  document.querySelectorAll('[data-card="dev"]').forEach(d=>{const any=[...d.querySelectorAll('[data-card="sec"],[data-card="ver"]')].some(x=>x.style.display!=="none");d.style.display=!q||any?"":"none";});}
+
+function togglePreview(){const w=$("previewWrap");const on=w.style.display==="none";
+  w.style.display=on?"":"none";if(on)$("preview").textContent=manifest?JSON.stringify(manifest,null,2):"";}
+function download(){if(!manifest){toast("Нечего скачивать");return;}
+  const data=JSON.stringify(manifest,null,2);
+  const blob=new Blob([data],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="ujin_device_manifest.json";
+  a.style.display="none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },2000);
+  toast("Файл скачан");}
+
+
+/* ---------- импорт сущностей из ответа устройства ---------- */
+let importState=null;
+const SKIP_KEYS=new Set(["n","token","csc","stat","hp","time","time-utc","last_reboot","upd_progress",""]);
+const IMPORT_RULES=[
+ {re:/-inv$/,sec:"switches",cat:"config"},
+ {re:/-en$/,sec:"switches",cat:"config"},
+ {re:/^(lamp_|light|lg-)/,sec:"lights",cat:"main"},
+ {re:/^term$/,sec:"sensors",cat:"main",dc:"TEMPERATURE",unit:"°C",sc:"MEASUREMENT"},
+ {re:/^hum$/,sec:"sensors",cat:"main",dc:"HUMIDITY",unit:"%",sc:"MEASUREMENT"},
+ {re:/^lux$/,sec:"sensors",cat:"main",dc:"ILLUMINANCE",unit:"lx",sc:"MEASUREMENT"},
+ {re:/^rssi$/,sec:"sensors",cat:"diagnostic",dc:"SIGNAL_STRENGTH",unit:"dBm",sc:"MEASUREMENT"},
+ {re:/^(pir|in[12])$/,sec:"binary_sensors",cat:"main"},
+ {re:/^(led-bright|pir-sen|max-lg-|reg-dmx-|max-pls|min-pls|set-aff|tps)/,sec:"numbers",cat:"config"},
+ {re:/^(ver|ip|ble-name|ble-mac|wmesh_id|pan_id|udpp)$/,sec:"unclear",reason:"Идентификатор/служебное поле."}
+];
+function enumToOptions(s){return String(s||"").split("/").map(function(x){return x.trim();}).filter(Boolean).join(", ");}
+
+function classifyKey(k,v,chSet,rw,devSig){
+  const e=SIGNALS[k];
+  if(e){
+    const d=e[0],c=e[1],u=e[2]||"",dc=e[3]||"";
+    const vals=(c==="enum"&&e[2])?" Значения: "+e[2]:"";
+    const miss=(devSig&&!devSig.hasOwnProperty(k))?" Нет в списке сигналов модели.":"";
+    if(c==="sw"||c==="out"||c==="hw"){
+      if(c==="out"){
+        return{sec:"switches",cat:"main",reason:"Словарь: "+d+" (канал управления → переключатель)."+miss};
+      }
+      if(rw===true)return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (чтение/запись → переключатель)."+miss};
+      if(rw===false)return{sec:"binary_sensors",cat:"main",reason:"Словарь: "+d+" (только чтение → бинарный сенсор)."+miss};
+      return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (r/rw не определены, по умолчанию переключатель)."};
+    }
+    if(c==="btn")return{sec:"buttons",cat:"main",reason:"Словарь: "+d+" (команда → кнопка)."+miss};
+    if(c==="num"){
+      if(rw===false)return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+" (только чтение → сенсор)."+vals+miss};
+      return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+(rw!==true?" (r/rw не подтверждены).":", настройка.")+vals+miss};
+    }
+    if(c==="enum"){
+      if(rw===false)return{sec:"unclear",reason:"Словарь: "+d+" — перечисление только для чтения; выберите секцию вручную."+vals+miss};
+      return{sec:"selects",cat:"config",options:enumToOptions(e[2]),reason:"Словарь: "+d+(rw!==true?" (перечисление → select; r/rw не подтверждены).":" (перечисление → select).")+vals+miss};
+    }
+    if(c==="sens"){
+      if(rw===true)return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+" (чтение/запись → число)."+miss};
+      return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+"."+miss};
+    }
+    if(c==="diag"){
+      if(rw===true)return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+" (чтение/запись → число)."+miss};
+      return{sec:"sensors",cat:"diagnostic",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+" (диагностический)."+miss};
+    }
+    if(c==="ts")return{sec:"unclear",reason:"Словарь: "+d+" — метка времени."+miss};
+    if(c==="id")return{sec:"unclear",reason:"Словарь: "+d+" — идентификатор/версия."+miss};
+    if(c==="serv")return{sec:"unclear",reason:"Словарь: "+d+" — служебное поле."+miss};
+  }
+  for(let i=0;i<IMPORT_RULES.length;i++){const r=IMPORT_RULES[i];if(r.re.test(k))return r;}
+  if(chSet&&chSet.has(k))return{sec:"lights",cat:"main"};
+  if(typeof v==="number"){
+    if(Math.abs(v)>1e9)return{sec:"unclear",reason:"Похоже на метку времени."};
+    if(v===0||v===1)return{sec:"unclear",reason:"Флаг 0/1 — назначение не подтверждено."};
+    return{sec:"unclear",reason:"Число — назначение не определено."};
+  }
+  return{sec:"unclear",reason:"Строка — назначение не определено."};
+}
+/* ---------- редактор словаря: UI ---------- */
+const SIG_CATS=[["sw","переключатель"],["out","канал управления"],["hw","аппаратный флаг"],["btn","кнопка/команда"],["num","число"],["enum","перечисление"],["sens","сенсор"],["diag","диагностика"],["ts","метка времени"],["id","идентификатор"],["serv","служебное"]];
+let dictTabCur="sig", dictSigFilter="";
+function qesc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\x27/g,"&#39;");}
+function openDict(){$("dictModal").classList.add("show");renderDictTabs();}
+function closeDict(){$("dictModal").classList.remove("show");}
+function dictTab(t){dictTabCur=t;
+  $("dtabSig").classList.toggle("active",t==="sig");
+  $("dtabDev").classList.toggle("active",t==="dev");
+  $("dictSigPane").style.display=t==="sig"?"":"none";
+  $("dictDevPane").style.display=t==="dev"?"":"none";}
+function renderDictTabs(){if(dictTabCur==="sig")renderDictSig();else renderDictDev();}
+function renderDictSig(){
+  const f=dictSigFilter.toLowerCase();
+  const keys=Object.keys(SIGNALS).sort();
+  let rows="";
+  keys.forEach(k=>{
+    const e=SIGNALS[k];
+    if(f&&k.toLowerCase().indexOf(f)<0&&String(e[0]||"").toLowerCase().indexOf(f)<0)return;
+    const cat=e[1]||"num";
+    let opts="";SIG_CATS.forEach(c=>{opts+='<option value="'+c[0]+'"'+(cat===c[0]?" selected":"")+'>'+c[1]+"</option>";});
+    rows+='<tr>'
+      +'<td style="white-space:nowrap"><input value="'+qesc(k)+'" onchange="renSig(this,\''+qesc(k)+'\')"></td>'
+      +'<td><select onchange="setSig(\''+qesc(k)+'\',1,this.value)">'+opts+'</select></td>'
+      +'<td><input value="'+qesc(e[2]||"")+'" onchange="setSig(\''+qesc(k)+'\',2,this.value)"></td>'
+      +'<td><input value="'+qesc(e[3]||"")+'" onchange="setSig(\''+qesc(k)+'\',3,this.value)"></td>'
+      +'<td><input value="'+qesc(e[0]||"")+'" onchange="setSig(\''+qesc(k)+'\',0,this.value)"></td>'
+      +'<td><button title="Удалить сигнал" onclick="delSig(\''+qesc(k)+'\')">✕</button></td></tr>';
+  });
+  if(!rows)rows='<tr><td colspan="6" style="text-align:center;color:var(--mut)">Ничего не найдено</td></tr>';
+  $("dictSigPane").innerHTML='<div style="margin:0 0 6px"><input placeholder="Поиск по имени или описанию" value="'+qesc(dictSigFilter)+'" onchange="dictSigFilter=this.value;renderDictSig()" style="width:50%;font-size:12px;padding:3px 6px"></div>'
+    +'<table class="dtable"><tr><th>Имя</th><th>Категория</th><th>Ед. изм. / значения</th><th>Device class</th><th>Описание</th><th></th></tr>'+rows+'</table>'
+    +'<div style="margin:8px 0 0"><button onclick="addSig()">+ Добавить сигнал</button> <span class="hint">Для перечислений в колонке значений задайте варианты через «/», например 0-OF/1-1N/2-2N — при импорте они станут options селекта. Всего сигналов: '+keys.length+'</span></div>';
+}
+function renSig(inp,old){
+  const n=inp.value.trim();
+  if(!n){toast("Имя не может быть пустым.");inp.value=old;return;}
+  if(n===old)return;
+  if(SIGNALS[n]){toast("Сигнал \""+n+"\" уже есть в словаре.");inp.value=old;return;}
+  SIGNALS[n]=SIGNALS[old];delete SIGNALS[old];
+  DEVICES.forEach(function(d){
+    if(!d[2])return;
+    d[2]=d[2].split(",").map(function(t){t=t.trim();const ci=t.indexOf(":");if(ci<0)return t;const nm=t.slice(0,ci),md=t.slice(ci);return nm===old?n+md:t;}).join(", ");
+  });
+  renderDictDev();
+  saveDict();renderDictSig();toast("Сигнал переименован: "+old+" → "+n+" (списки моделей обновлены).");
+}
+function setSig(name,idx,val){
+  if(!SIGNALS[name])return;
+  SIGNALS[name][idx]=val;
+  saveDict();
+}
+function delSig(name){
+  if(!confirm("Удалить сигнал \""+name+"\" из словаря?"))return;
+  delete SIGNALS[name];
+  saveDict();renderDictSig();
+  toast("Сигнал \""+name+"\" удалён.");
+}
+function addSig(){
+  let k="new-signal",i=1;while(SIGNALS[k])k="new-signal-"+(++i);
+  SIGNALS[k]=["Новое поле","num"];
+  saveDict();renderDictSig();
+  toast("Добавлен сигнал \""+k+"\" — заполните категорию и описание.");
+}
+function renderDictDev(){
+  let h="";
+  DEVICES.forEach((d,i)=>{
+    h+='<div class="dcard"><div class="drow">'
+      +'<input value="'+qesc(d[0]||"")+'" title="Название модели" onchange="setDev('+i+',0,this.value)">'
+      +'<input value="'+qesc(d[1]||"")+'" title="Внутреннее имя (model)" onchange="setDev('+i+',1,this.value)">'
+      +'<button title="Удалить модель" onclick="delDev('+i+')">🗑</button></div>'
+      +'<textarea class="dsigta" placeholder="имя:r, имя:rw, ..." onchange="setDevSigs('+i+',this.value)">'+qesc(d[2]||"")+'</textarea>'
+      +'<div class="hint">Формат списка: имя:r или имя:rw, через запятую. rw → переключатель или число-настройка, r → сенсор или бинарный сенсор. При переименовании сигнала эти списки обновляются автоматически.</div>'
+      +'</div>';
+  });
+  $("dictDevPane").innerHTML=h+'<div style="margin:8px 0 0"><button onclick="addDev()">+ Добавить модель</button> <span class="hint">Всего моделей: '+DEVICES.length+'</span></div>';
+}
+function setDev(i,f,v){if(!DEVICES[i])return;DEVICES[i][f]=v;rebuildDevSig();saveDict();}
+function setDevSigs(i,v){
+  if(!DEVICES[i])return;
+  const o=parseSigList(v);
+  if(!Object.keys(o).length){toast("Список сигналов пуст — изменения не сохранены.");return;}
+  DEVICES[i][2]=Object.keys(o).map(k=>k+":"+(o[k]?"rw":"r")).join(",");
+  rebuildDevSig();saveDict();renderDictDev();
+  toast("Список сигналов модели обновлён ("+Object.keys(o).length+").");
+}
+function addDev(){DEVICES.push(["Новая модель","new_model",""]);rebuildDevSig();saveDict();renderDictDev();}
+function delDev(i){
+  if(!DEVICES[i])return;
+  if(!confirm("Удалить модель \""+DEVICES[i][0]+"\" из словаря?"))return;
+  DEVICES.splice(i,1);rebuildDevSig();saveDict();renderDictDev();
+  toast("Модель удалена.");
+}
+
+function openImport(){$("importModal").classList.add("show");$("importArea").focus();}
+function closeImport(){$("importModal").classList.remove("show");}
+function parseImport(){
+  let obj;try{obj=JSON.parse($("importArea").value);}catch(e){toast("Ошибка JSON: "+e.message);return;}
+  const hdr=(obj&&typeof obj==="object"&&obj.header)?obj.header:null;
+  let d=hdr&&hdr.data&&typeof hdr.data==="object"?hdr.data:(obj&&obj.data&&!Array.isArray(obj.data)?obj.data:obj);
+  if(!d||typeof d!=="object"||Array.isArray(d)){toast("Не найден объект data");return;}
+  const devName=hdr&&hdr.devName?String(hdr.devName):"";
+  if(!manifest&&!devName){toast("Загрузите манифест или вставьте ответ с header.devName");return;}
+  const chSet=new Set();
+  if(Array.isArray(d["ss-tbl"]))d["ss-tbl"].forEach(x=>{if(x&&typeof x==="object"&&x.ch)chSet.add(x.ch);});
+  let guess=null,guessScore=0,rwMap=null,devSig=null;
+  if(true){
+    DEV_SIG.forEach((sig,di)=>{
+      let sc=0;Object.keys(d).forEach(k=>{if(!SKIP_KEYS.has(k)&&typeof d[k]!=="object"&&sig.hasOwnProperty(k))sc++;});
+      if(sc>guessScore){guessScore=sc;guess=di;}
+    });
+    if(guess!==null&&guessScore>=3){rwMap=DEV_SIG[guess];devSig=DEV_SIG[guess];}
+    else{guess=null;guessScore=0;}
+  }
+  const rows=[];
+  Object.keys(d).forEach(k=>{
+    if(SKIP_KEYS.has(k))return;
+    const v=d[k];
+    if(v===null||typeof v==="object")return;
+    const r=classifyKey(k,v,chSet,rwMap,devSig);
+    rows.push({key:k,val:String(v).slice(0,20),sec:r.sec,cat:r.cat||"",dc:r.dc||"",unit:r.unit||"",sc:r.sc||"",options:r.options||"",reason:r.reason||"",include:true});
+  });
+  if(!rows.length){toast("В data нет плоских значений");return;}
+  importState={rows:rows,devName:devName,model:guess!==null?DEVICES[guess][1]:"",
+    info:"Ключей распознано: "+rows.length
+      +(guess!==null?", похоже на: "+DEVICES[guess][0]+" ("+DEVICES[guess][1]+"), совпадений сигналов: "+guessScore:"")
+      +(Array.isArray(d["ss-tbl"])?", записей ss-tbl: "+d["ss-tbl"].length:"")
+      +(chSet.size?", каналы ss-tbl → lights: "+Array.from(chSet).join(", "):"")};
+  const sel=$("importDev");
+  const opts=[];
+  if(devName)opts.push('<option value="__new__">новое: '+esc(devName)+"</option>");
+  if(manifest)Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration")opts.push('<option value="'+esc(k)+'">'+esc(k)+"</option>");});
+  sel.innerHTML=opts.join("");
+  $("importCtl").style.display="";
+  $("importApplyBtn").style.display="";
+  renderImportPrev();
+}
+function renderImportPrev(){
+  const rows=importState.rows;
+  let h='<table><tr><th></th><th>ключ</th><th>значение</th><th>секция</th><th>категория</th><th>примечание</th></tr>';
+  rows.forEach((r,i)=>{
+    const cats=r.sec==="unclear"?[""]:(ALLOWED_CAT[r.sec]||[]);
+    if(cats.indexOf(r.cat)<0)r.cat=cats[0];
+    const secOpts=SECTIONS.map(s=>'<option value="'+s+'"'+(s===r.sec?" selected":"")+">"+s+"</option>").join("");
+    const catOpts=cats.map(c=>'<option value="'+c+'"'+(c===r.cat?" selected":"")+">"+(c||"—")+"</option>").join("");
+    h+='<tr><td><input type="checkbox" '+(r.include?"checked":"")+' onchange="impChk(this,'+i+')"></td>'
+      +"<td><b>"+esc(r.key)+"</b></td><td>"+esc(r.val)+"</td>"
+      +'<td><select onchange="impSet(this,'+i+',\'sec\')">'+secOpts+"</select></td>"
+      +'<td><select onchange="impSet(this,'+i+',\'cat\')">'+catOpts+"</select></td>"
+      +'<td class="mut">'+esc(r.reason||"")+"</td></tr>";
+  });
+  h+="</table>";
+  $("importPrev").innerHTML=h;
+  $("importInfo").textContent=importState.info||"";
+}
+function impChk(el,i){if(importState)importState.rows[i].include=el.checked;}
+function impSet(el,i,f){
+  const r=importState.rows[i];
+  if(f==="sec"){r.sec=el.value;r.cat=r.sec==="unclear"?"":(ALLOWED_CAT[r.sec]||[])[0];r.dc="";r.unit="";r.sc="";
+    r.options=(r.sec==="selects"&&SIGNALS[r.key]&&SIGNALS[r.key][1]==="enum")?enumToOptions(SIGNALS[r.key][2]):"";}
+  else r.cat=el.value;
+  renderImportPrev();
+}
+function importEntity(r){
+  if(r.sec==="unclear")return{signal:r.key,reason:r.reason||DEFAULT_REASON};
+  const e=makeEntity(r.sec,r.key);
+  e.category=r.cat||e.category;
+  if(r.dc&&(r.sec==="sensors"||r.sec==="meters"||r.sec==="binary_sensors"))e.device_class=r.dc;
+  if(r.unit)e.unit=r.unit;
+  if(r.sc)e.state_class=r.sc;
+  if(r.sec==="selects"){
+    if(r.options)e.options=r.options;
+    else{const s=SIGNALS[r.key];if(s&&s[1]==="enum"&&s[2])e.options=enumToOptions(s[2]);}
+  }
+  return e;
+}
+function applyImport(){
+  if(!importState)return;
+  const rows=importState.rows.filter(r=>r.include);
+  if(!rows.length){toast("Не выбрано ни одной сущности");return;}
+  snapshot();
+  if(!manifest)manifest={_meta:{manifest_version:"2.1",created:new Date().toISOString().slice(0,10)},_integration:{}};
+  let key=$("importDev").value;
+  if(key==="__new__"){
+    let base=importState.devName||"new_device",k2=base,n=2;
+    while(manifest[k2])k2=base+"_"+(n++);
+    key=k2;
+    manifest[key]=newDeviceObj();
+    manifest[key].device_name=importState.devName||key;
+    manifest[key].model=importState.model||importState.devName||key;
+    openDevs[key]=true;
+  }
+  const dev=manifest[key];
+  if(!dev||typeof dev!=="object"){toast("Устройство не найдено");return;}
+  const c=dev.base;
+  let added=0,skipped=0;
+  rows.forEach(r=>{
+    const arr=c[r.sec]||(c[r.sec]=[]);
+    if(arr.some(x=>x.signal===r.key)){skipped++;return;}
+    arr.push(importEntity(r));added++;
+  });
+  saveDraft();render();closeImport();
+  importState=null;
+  toast("Добавлено: "+added+(skipped?", пропущено дублей: "+skipped:"")+" → "+key);
+}
+
+window.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.shiftKey){e.preventDefault();undo();}});
+
+/* ---------- шаблон v2.1 (base + versions) ---------- */
+const TEMPLATE={"_meta":{"manifest_version":"2.1","created":"2026-12-02","integration_version":"4.3.0"},
+"_integration":{"channels":{"command":"локально, при недоступности — облако","state":"приоритет локального пакета, облако — запасной источник","names":"фиксируется при первом создании; обновление из облака — вручную через options flow"},"rules":["Событийный пакет — дельта: вливается в merged-состояние, ничего не стирает","Локаль умерла и облако сигнал не знает — сущность жива, но недоступна","Имя устройства задаётся один раз при первом создании (манифест → облако → UJIN)","Секция unclear кодом не читается: сущности не создаются","config-сущности: category=config","Версионный блок — дельта над base: сущность совпадает по signal, поля переопределяются; новая сущность добавляется; секция, которой нет в блоке версии, наследуется из base без изменений","Пустой список в versions[ver].<section> = секция не меняется (наследуется base)"]},
+"dinrelay_m4":{"device_name":"DIN-реле 4 канала","manufacturer":"Ujin","model":"dinrelay_m4",
+ "base":{
+  "switches":[{"signal":"rele1","name_key":"rele1","category":"main"},{"signal":"rele2","name_key":"rele2","category":"main"},{"signal":"rele1-inv","name_key":"rele1_inv","category":"config","icon":"mdi:tune-vertical"},{"signal":"rele2-inv","name_key":"rele2_inv","category":"config","icon":"mdi:tune-vertical"},{"signal":"in1-inv","name_key":"in1_inv","category":"config","icon":"mdi:tune-vertical"},{"signal":"in2-inv","name_key":"in2_inv","category":"config","icon":"mdi:tune-vertical"}],
+  "binary_sensors":[{"signal":"in1","name_key":"in1","category":"main"},{"signal":"in2","name_key":"in2","category":"main"}],
+  "sensors":[{"signal":"rssi","name_key":"sensor_rssi","category":"diagnostic","device_class":"SIGNAL_STRENGTH","unit":"dBm"},{"signal":"in2adc","name_key":"sensor_in2adc","category":"main"}],
+  "meters":[],"numbers":[],"lights":[],"valves":[],"climate":[],"buttons":[],"selects":[],"texts":[],"covers":[],
+  "unclear":[{"signal":"in1-mea","reason":"Порог срабатывания входа 1."},{"signal":"in2-hyst","reason":"Гистерезис входа 2."}]
+ },
+ "versions":{"1.87":{
+  "meters":[{"signal":"kvh-t1","name_key":"meter_kvh_t1","category":"main","device_class":"ENERGY","unit":"kWh","state_class":"TOTAL_INCREASING"}],
+  "switches":[{"signal":"lkw-flag","name_key":"power_loss_memory","category":"config","icon":"mdi:power-plug-battery"}],
+  "binary_sensors":[],"sensors":[],"numbers":[],"lights":[],"valves":[],"climate":[],"buttons":[],"selects":[],"texts":[],"covers":[],
+  "unclear":[{"signal":"imp1","reason":"Счётчик импульсов живёт своей жизнью; облачный счётчик (graph) не блокируется."}]
+ }}}};
+
+render();
+</script>
+</body>
+</html>
