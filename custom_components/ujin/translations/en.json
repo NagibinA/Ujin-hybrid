@@ -71,7 +71,7 @@
       "pir": { "name": "Motion" },
       "in1": { "name": "Input 1" },
       "in2": { "name": "Input 2" },
-      "board_voltage": { "name": "Board voltage" }
+      "board_voltage": { "name": "Board voltage" },
       "co2": { "name": "Carbon Dioxide" },
       "air_pressure": { "name": "Air Pressure" },
       "air_iaq": { "name": "Air Quality Index" }
