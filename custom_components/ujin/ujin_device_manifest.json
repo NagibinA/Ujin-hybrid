@@ -2,7 +2,7 @@
   "_meta": {
     "manifest_version": "2.1",
     "created": "2026-12-02",
-    "integration_version": "4.3.0"
+    "integration_version": "4.3.1"
   },
   "_integration": {
     "channels": {
@@ -169,32 +169,8 @@
           "icon": "mdi:tune-vertical"
         },
         {
-          "signal": "term-en",
-          "name_key": "term_en",
-          "category": "config",
-          "icon": "mdi:tune-vertical"
-        },
-        {
-          "signal": "pir-en",
-          "name_key": "pir_en",
-          "category": "config",
-          "icon": "mdi:tune-vertical"
-        },
-        {
           "signal": "capt-ir-raw",
           "name_key": "capt_ir_raw",
-          "category": "config",
-          "icon": "mdi:tune-vertical"
-        },
-        {
-          "signal": "qua-en",
-          "name_key": "qua_en",
-          "category": "config",
-          "icon": "mdi:tune-vertical"
-        },
-        {
-          "signal": "lux-en",
-          "name_key": "lux_en",
           "category": "config",
           "icon": "mdi:tune-vertical"
         },
@@ -738,5 +714,179 @@
       ]
     },
     "versions": {}
-  }
+  },
+  "ujin_potato_ms_m1": {
+    "device_name": "Мультисенсор Ujin",
+    "manufacturer": "Ujin",
+    "model": "ujin-potato-ms-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "capt-ir-raw",
+          "name_key": "capt_ir_raw",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "en-bz",
+          "name_key": "en_bz",
+          "category": "config",
+          "icon": "mdi:bullhorn"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "z-join",
+          "name_key": "zigbee_join",
+          "category": "config",
+          "icon": "mdi:zigbee"
+        },
+        {
+          "signal": "bps",
+          "name_key": "startup_sound",
+          "category": "config",
+          "icon": "mdi:volume-high"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "pir",
+          "name_key": "pir",
+          "category": "main",
+          "device_class": "MOTION"
+        },
+        {
+          "signal": "push-t1",
+          "name_key": "push_t1",
+          "category": "main",
+          "device_class": ""
+        },
+        {
+          "signal": "push-t2",
+          "name_key": "push_t2",
+          "category": "main",
+          "device_class": ""
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "co2",
+          "name_key": "co2",
+          "category": "main",
+          "device_class": "carbon_dioxide",
+          "unit": "ppm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "air-pressure",
+          "name_key": "air_pressure",
+          "category": "main",
+          "device_class": "pressure",
+          "unit": "Pa",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "air-iaq",
+          "name_key": "air_iaq",
+          "category": "main",
+          "device_class": null,
+          "unit": "index",
+          "state_class": "MEASUREMENT"
+        },        
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "term",
+          "name_key": "term",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "hum",
+          "name_key": "hum",
+          "category": "main",
+          "device_class": "HUMIDITY",
+          "unit": "%",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "lux",
+          "name_key": "lux",
+          "category": "main",
+          "device_class": "ILLUMINANCE",
+          "unit": "lx",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "noise-db",
+          "name_key": "noise_db",
+          "category": "main",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dB",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость индикатора",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        }
+      ],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [
+        {
+          "signal": "show-you",
+          "name_key": "show_you",
+          "category": "config",
+          "icon": "mdi:alarm-light"
+        }
+      ],
+      "selects": [
+        {
+          "signal": "ledstat-on",
+          "name_key": "ledstat_on",
+          "category": "config"
+        },
+        {
+          "signal": "ledstat-off",
+          "name_key": "ledstat_off",
+          "category": "config"
+        },
+        {
+          "signal": "ring-sense",
+          "name_key": "ring_sense",
+          "category": "config"
+        }
+      ],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "pir-time",
+          "reason": "Время последнего движения (метка времени)."
+        }
+      ]
+    },
+    "versions": {}
+  },  
 }
