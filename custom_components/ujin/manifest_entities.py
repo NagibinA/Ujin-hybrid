@@ -15,14 +15,12 @@ _LOGGER = logging.getLogger(__name__)
 
 _MANIFEST_FILE = "ujin_device_manifest.json"
 
-# Все секции, которые участвуют в слиянии base + versions
 _MERGE_SECTIONS = (
     "switches", "binary_sensors", "sensors", "meters",
     "numbers", "lights", "valves", "climate", "buttons", "selects",
 )
 _ALL_SECTIONS = _MERGE_SECTIONS + ("unclear",)
 
-# Маппинг секций манифеста на домены HA
 _KIND_DOMAIN = {
     "switches": "switch",
     "binary_sensors": "binary_sensor",
@@ -36,7 +34,6 @@ _KIND_DOMAIN = {
     "selects": "select",
 }
 
-# Маппинг секций на внутренний kind (для unique_id)
 _KIND_BY_SECTION = {
     "switches": "switch",
     "binary_sensors": "binary",
@@ -57,7 +54,6 @@ _SERVICE_SUFFIXES = ("_status", "_connectivity", "_transport", "_diagnostics")
 
 
 def _normalize_model(model: str) -> str:
-    """Приводим имя модели к виду, в котором оно хранится в манифесте."""
     return str(model).lower().replace("-", "_").strip()
 
 
@@ -125,7 +121,6 @@ class UjinManifest:
         if not isinstance(body, dict):
             return None
             
-        # Старый плоский формат (секции прямо в теле модели)
         if any(k in body for k in _ALL_SECTIONS) and "base" not in body:
             sections: dict[str, Any] = {}
             for k in _ALL_SECTIONS:
@@ -133,7 +128,6 @@ class UjinManifest:
                     sections[k] = body[k]
             return sections
 
-        # Новый формат: base + versions
         base = body.get("base") or {}
         versions = body.get("versions") or {}
         if not isinstance(base, dict):
@@ -212,8 +206,16 @@ async def async_get_manifest(hass: HomeAssistant) -> UjinManifest:
     return _manifest
 
 
+def get_module_model(code: int | str) -> str | None:
+    """Возвращает модель для виртуального модуля по его коду."""
+    manifest = get_manifest()._data
+    modules = manifest.get("_modules", {})
+    if not isinstance(modules, dict):
+        return None
+    return modules.get(str(code))
+
+
 def is_known_model(model: str | None) -> bool:
-    """Проверяет, есть ли модель в манифесте."""
     if not model:
         return False
     key = _normalize_model(model)
@@ -235,6 +237,8 @@ class ManifestSpec:
     unique_id: str
     name: str | None = None
     inverted_by: str | None = None
+    enabled_by: str | None = None
+    cloud: bool = False
     device_class: str | None = None
     unit: str | None = None
     icon: str | None = None
@@ -244,7 +248,7 @@ class ManifestSpec:
     step: float | None = None
     alarm_key: str | None = None
     brightness_max_key: str | None = None
-    options: str | None = None
+    options: list[dict[str, Any]] | None = None
 
 
 def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
@@ -261,6 +265,12 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
     kind = _KIND_BY_SECTION[section]
     out: list[ManifestSpec] = []
     for desc in sections.get(section, []):
+        enabled_by = desc.get("enabled_by")
+        if enabled_by:
+            val = dev.get("signals", {}).get(enabled_by)
+            if val is None or int(val) == 0:
+                continue
+        
         signal = desc["signal"]
         uid = f"{dev_id}_{_normalize_signal(signal)}"
         
@@ -277,6 +287,8 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             unique_id=uid,
             name=desc.get("name"),
             inverted_by=desc.get("inverted_by"),
+            enabled_by=enabled_by,
+            cloud=desc.get("cloud", False),
             device_class=desc.get("device_class"),
             unit=desc.get("unit"),
             icon=desc.get("icon"),

@@ -2,7 +2,11 @@
   "_meta": {
     "manifest_version": "2.1",
     "created": "2026-12-02",
-    "integration_version": "4.3.1"
+    "integration_version": "4.6.0"
+  },
+  "_modules": {
+    "112": "sensor_rf",
+    "1810": "ujin-module-m1810"
   },
   "_integration": {
     "channels": {
@@ -21,6 +25,50 @@
       "В рабочие секции попадает только подтверждённое; всё остальное — в unclear"
     ]
   },
+  "sensor_rf": {
+    "device_name": "Датчик протечки Ujin Aqua-sense",
+    "manufacturer": "Ujin",
+    "model": "sensor_rf",
+    "base": {
+      "switches": [],
+      "binary_sensors": [
+        {
+          "signal": "int-sen",
+          "name_key": "leak_int",
+          "category": "main",
+          "device_class": "MOISTURE",
+          "cloud": true
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "sensor_rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT",
+          "cloud": true
+        }
+      ],
+      "meters": [],
+      "numbers": [],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "int-evt",
+          "reason": "Событие сенсора — не подтверждено."
+        }
+      ]
+    },
+    "versions": {}
+  },
   "dinrelay_m4": {
     "device_name": "DIN-реле 2 канала",
     "manufacturer": "Ujin",
@@ -30,12 +78,14 @@
         {
           "signal": "rele1",
           "name_key": "rele1",
-          "category": "main"
+          "category": "main",
+          "cloud": true
         },
         {
           "signal": "rele2",
           "name_key": "rele2",
-          "category": "main"
+          "category": "main",
+          "cloud": true
         },
         {
           "signal": "rele1-inv",
@@ -84,11 +134,6 @@
           "device_class": "SIGNAL_STRENGTH",
           "unit": "dBm",
           "state_class": "MEASUREMENT"
-        },
-        {
-          "signal": "in2adc",
-          "name_key": "sensor_in2adc",
-          "category": "main"
         }
       ],
       "meters": [],
@@ -108,6 +153,10 @@
         {
           "signal": "in2-hyst",
           "reason": "Гистерезис входа 2."
+        },
+        {
+          "signal": "in2adc",
+          "reason": "Значение АЦП (не в автоматизациях)."
         }
       ]
     },
@@ -122,16 +171,7 @@
           }
         ],
         "binary_sensors": [],
-        "sensors": [
-          {
-            "signal": "imp1",
-            "name_key": "imp1",
-            "category": "main",
-            "device_class": "",
-            "unit": "",
-            "state_class": "MEASUREMENT"
-          }
-        ],
+        "sensors": [],
         "meters": [],
         "numbers": [],
         "lights": [],
@@ -169,12 +209,6 @@
           "icon": "mdi:tune-vertical"
         },
         {
-          "signal": "capt-ir-raw",
-          "name_key": "capt_ir_raw",
-          "category": "config",
-          "icon": "mdi:tune-vertical"
-        },
-        {
           "signal": "in1-inv",
           "name_key": "in1_inv",
           "category": "config",
@@ -185,12 +219,6 @@
           "name_key": "in2_inv",
           "category": "config",
           "icon": "mdi:tune-vertical"
-        },
-        {
-          "signal": "en-bz",
-          "name_key": "en_bz",
-          "category": "config",
-          "icon": "mdi:bullhorn"
         },
         {
           "signal": "kid-bl",
@@ -205,18 +233,6 @@
           "icon": "mdi:gesture-tap-button"
         },
         {
-          "signal": "z-join",
-          "name_key": "zigbee_join",
-          "category": "config",
-          "icon": "mdi:zigbee"
-        },
-        {
-          "signal": "wet_clean",
-          "name_key": "wet_clean",
-          "category": "config",
-          "icon": "mdi:water"
-        },
-        {
           "signal": "bps",
           "name_key": "startup_sound",
           "category": "config",
@@ -228,7 +244,9 @@
           "signal": "pir",
           "name_key": "pir",
           "category": "main",
-          "device_class": "MOTION"
+          "device_class": "MOTION",
+          "enabled_by": "pir-en",
+          "cloud": true
         },
         {
           "signal": "push-t1",
@@ -258,7 +276,9 @@
           "category": "main",
           "device_class": "TEMPERATURE",
           "unit": "°C",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
         },
         {
           "signal": "hum",
@@ -266,7 +286,9 @@
           "category": "main",
           "device_class": "HUMIDITY",
           "unit": "%",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
         },
         {
           "signal": "lux",
@@ -274,7 +296,8 @@
           "category": "main",
           "device_class": "ILLUMINANCE",
           "unit": "lx",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "lux-en"
         },
         {
           "signal": "noise-db",
@@ -282,7 +305,8 @@
           "category": "main",
           "device_class": "SIGNAL_STRENGTH",
           "unit": "dB",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "mic-en"
         }
       ],
       "meters": [],
@@ -295,96 +319,6 @@
           "min": 0,
           "max": 50,
           "step": 1
-        },
-        {
-          "signal": "coff-term",
-          "name": "Коррекция температуры",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
-        },
-        {
-          "signal": "pir-sen",
-          "name": "Чувствительность PIR",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
-        },
-        {
-          "signal": "max-pls1",
-          "name": "Макс. импульсы (канал 1)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 10000,
-          "step": 1
-        },
-        {
-          "signal": "max-pls2",
-          "name": "Макс. импульсы (канал 2)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 10000,
-          "step": 1
-        },
-        {
-          "signal": "min-pls1",
-          "name": "Мин. импульсы (канал 1)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 10000,
-          "step": 1
-        },
-        {
-          "signal": "min-pls2",
-          "name": "Мин. импульсы (канал 2)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 10000,
-          "step": 1
-        },
-        {
-          "signal": "set-aff1",
-          "name": "Настройка 1",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
-        },
-        {
-          "signal": "set-aff2",
-          "name": "Настройка 2",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
-        },
-        {
-          "signal": "ll_ng1",
-          "name": "Нижний уровень яркости (канал 1)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
-        },
-        {
-          "signal": "ll_ng2",
-          "name": "Нижний уровень яркости (канал 2)",
-          "category": "config",
-          "icon": "",
-          "min": 0,
-          "max": 100,
-          "step": 1
         }
       ],
       "lights": [
@@ -392,13 +326,15 @@
           "signal": "lamp_a1",
           "name_key": "lamp_a1",
           "category": "main",
-          "brightness_max_key": "max-lg-a1"
+          "brightness_max_key": "max-lg-a1",
+          "cloud": true
         },
         {
           "signal": "lamp_a2",
           "name_key": "lamp_a2",
           "category": "main",
-          "brightness_max_key": "max-lg-a2"
+          "brightness_max_key": "max-lg-a2",
+          "cloud": true
         }
       ],
       "valves": [],
@@ -415,27 +351,252 @@
         {
           "signal": "ledstat-on",
           "name_key": "ledstat_on",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 4278190080,
+              "label": "Выключен"
+            },
+            {
+              "value": 4294967295,
+              "label": "Белый"
+            },
+            {
+              "value": 4294901760,
+              "label": "Красный"
+            },
+            {
+              "value": 4278190335,
+              "label": "Синий"
+            },
+            {
+              "value": 4278255615,
+              "label": "Морская волна"
+            },
+            {
+              "value": 4294902015,
+              "label": "Фуксин"
+            },
+            {
+              "value": 4286611584,
+              "label": "Серый"
+            },
+            {
+              "value": 4278222848,
+              "label": "Зеленый"
+            },
+            {
+              "value": 4278255360,
+              "label": "Ярко-зеленый"
+            },
+            {
+              "value": 4286578688,
+              "label": "Темно-бордовый"
+            },
+            {
+              "value": 4278190208,
+              "label": "Темно-синий"
+            },
+            {
+              "value": 200,
+              "label": "Тёмно-Синий"
+            },
+            {
+              "value": 4286611456,
+              "label": "Оливковый"
+            },
+            {
+              "value": 4286578816,
+              "label": "Фиолетовый"
+            },
+            {
+              "value": 4278222976,
+              "label": "Серо-зеленый"
+            },
+            {
+              "value": 4294967040,
+              "label": "Желтый"
+            },
+            {
+              "value": 13107200,
+              "label": "Тёмно-Красный"
+            }
+          ]
         },
         {
           "signal": "ledstat-off",
           "name_key": "ledstat_off",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 4278190080,
+              "label": "Выключен"
+            },
+            {
+              "value": 4294967295,
+              "label": "Белый"
+            },
+            {
+              "value": 4294901760,
+              "label": "Красный"
+            },
+            {
+              "value": 4278190335,
+              "label": "Синий"
+            },
+            {
+              "value": 4278255615,
+              "label": "Морская волна"
+            },
+            {
+              "value": 4294902015,
+              "label": "Фуксин"
+            },
+            {
+              "value": 4286611584,
+              "label": "Серый"
+            },
+            {
+              "value": 4278222848,
+              "label": "Зеленый"
+            },
+            {
+              "value": 4278255360,
+              "label": "Ярко-зеленый"
+            },
+            {
+              "value": 4286578688,
+              "label": "Темно-бордовый"
+            },
+            {
+              "value": 4278190208,
+              "label": "Темно-синий"
+            },
+            {
+              "value": 200,
+              "label": "Тёмно-Синий"
+            },
+            {
+              "value": 4286611456,
+              "label": "Оливковый"
+            },
+            {
+              "value": 4286578816,
+              "label": "Фиолетовый"
+            },
+            {
+              "value": 4278222976,
+              "label": "Серо-зеленый"
+            },
+            {
+              "value": 4294967040,
+              "label": "Желтый"
+            },
+            {
+              "value": 13107200,
+              "label": "Тёмно-Красный"
+            }
+          ]
         },
         {
           "signal": "tps1",
           "name_key": "switch_type_1",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 0,
+              "label": "Не использовать"
+            },
+            {
+              "value": 1,
+              "label": "Стандартный"
+            },
+            {
+              "value": 2,
+              "label": "Проходной"
+            },
+            {
+              "value": 3,
+              "label": "Без фиксации замыкающий"
+            },
+            {
+              "value": 4,
+              "label": "Без фиксации размыкающий"
+            }
+          ]
         },
         {
           "signal": "tps2",
           "name_key": "switch_type_2",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 0,
+              "label": "Не использовать"
+            },
+            {
+              "value": 1,
+              "label": "Стандартный"
+            },
+            {
+              "value": 2,
+              "label": "Проходной"
+            },
+            {
+              "value": 3,
+              "label": "Без фиксации замыкающий"
+            },
+            {
+              "value": 4,
+              "label": "Без фиксации размыкающий"
+            }
+          ]
         },
         {
           "signal": "ring-sense",
           "name_key": "ring_sense",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Высокая"
+            },
+            {
+              "value": 2,
+              "label": "Средняя"
+            },
+            {
+              "value": 7,
+              "label": "Низкая"
+            }
+          ]
+        },
+        {
+          "signal": "pir-sen",
+          "name_key": "pir_sensitivity",
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Очень низкая"
+            },
+            {
+              "value": 25,
+              "label": "Низкая"
+            },
+            {
+              "value": 50,
+              "label": "Средняя"
+            },
+            {
+              "value": 75,
+              "label": "Высокая"
+            },
+            {
+              "value": 100,
+              "label": "Очень высокая"
+            }
+          ]
         }
       ],
       "texts": [],
@@ -532,6 +693,42 @@
         {
           "signal": "ss-tbl",
           "reason": "Матрица связей: кнопка (sn, btn) -> канал (ch). Не отображается как отдельная сущность."
+        },
+        {
+          "signal": "max-pls1",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "max-pls2",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "min-pls1",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "min-pls2",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "set-aff1",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "set-aff2",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "ll_ng1",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "ll_ng2",
+          "reason": "Инженерная настройка."
+        },
+        {
+          "signal": "coff-term",
+          "reason": "Коррекция температуры (инженерная настройка)."
         }
       ]
     },
@@ -573,7 +770,8 @@
           "signal": "alarm",
           "name_key": "leak_alarm",
           "category": "main",
-          "device_class": "MOISTURE"
+          "device_class": "MOISTURE",
+          "cloud": true
         },
         {
           "signal": "int-sen",
@@ -612,7 +810,8 @@
           "category": "main",
           "icon": "mdi:water-pump",
           "alarm_key": "alarm",
-          "inverted_by": "rele-w-inv"
+          "inverted_by": "rele-w-inv",
+          "cloud": true
         }
       ],
       "climate": [],
@@ -621,7 +820,21 @@
         {
           "signal": "ring-sense",
           "name_key": "ring_sense",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Высокая"
+            },
+            {
+              "value": 2,
+              "label": "Средняя"
+            },
+            {
+              "value": 7,
+              "label": "Низкая"
+            }
+          ]
         }
       ],
       "texts": [],
@@ -715,6 +928,252 @@
     },
     "versions": {}
   },
+  "ujin_potato_trm_m1": {
+    "device_name": "Термостат Ujin Heat",
+    "manufacturer": "Ujin",
+    "model": "ujin-potato-trm-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "rele-inv",
+          "name_key": "rele_inv",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        }
+      ],
+      "binary_sensors": [],
+      "sensors": [
+        {
+          "signal": "term",
+          "name_key": "sensor_term",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
+        },
+        {
+          "signal": "term-sex",
+          "name_key": "sensor_term_sex",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "sex-en",
+          "cloud": true
+        },
+        {
+          "signal": "brd-term",
+          "name_key": "sensor_brd_term",
+          "category": "diagnostic",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "rssi",
+          "name_key": "sensor_rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "treg-err",
+          "name_key": "regulator_state",
+          "category": "diagnostic",
+          "device_class": "",
+          "unit": "",
+          "state_class": ""
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "br-lcd",
+          "name": "Яркость дисплея",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "signal": "hyst",
+          "name": "Гистерезис",
+          "category": "config",
+          "icon": "mdi:thermometer",
+          "min": 0,
+          "max": 10,
+          "step": 0.5
+        }
+      ],
+      "lights": [],
+      "valves": [],
+      "climate": [
+        {
+          "signal": "treg",
+          "name": "Термостат",
+          "category": "main",
+          "cloud": true
+        }
+      ],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "coff-term",
+          "reason": "Коррекция температуры (инженерная настройка)."
+        },
+        {
+          "signal": "coff-ntc",
+          "reason": "Коррекция NTC (инженерная настройка)."
+        },
+        {
+          "signal": "load",
+          "reason": "Нагрузка."
+        },
+        {
+          "signal": "pi-t",
+          "reason": "PI-таймер."
+        },
+        {
+          "signal": "k-treg",
+          "reason": "Коэффициент."
+        },
+        {
+          "signal": "lowcost",
+          "reason": "Режим."
+        },
+        {
+          "signal": "schedule",
+          "reason": "Расписание (сложная структура)."
+        },
+        {
+          "signal": "tref",
+          "reason": "Опорная температура."
+        },
+        {
+          "signal": "rel-repose",
+          "reason": "Пауза реле."
+        },
+        {
+          "signal": "rst-dsp-tm",
+          "reason": "Сброс дисплея."
+        },
+        {
+          "signal": "scr_time",
+          "reason": "Время экрана."
+        },
+        {
+          "signal": "thr-alarm",
+          "reason": "Порог тревоги (сложная структура)."
+        },
+        {
+          "signal": "wmesh_en",
+          "reason": "Mesh."
+        },
+        {
+          "signal": "wmesh_id",
+          "reason": "Mesh ID."
+        },
+        {
+          "signal": "wid_auto",
+          "reason": "Авто."
+        },
+        {
+          "signal": "coff-bme",
+          "reason": "Коррекция BME."
+        },
+        {
+          "signal": "ble-scan",
+          "reason": "BLE-сканирование."
+        },
+        {
+          "signal": "mic-en",
+          "reason": "Микрофон (не подтверждено)."
+        },
+        {
+          "signal": "qua-en",
+          "reason": "Качество воздуха (не подтверждено)."
+        },
+        {
+          "signal": "lux",
+          "reason": "Освещённость (не в манифесте)."
+        },
+        {
+          "signal": "lux-en",
+          "reason": "Включение датчика освещённости (не подтверждено)."
+        },
+        {
+          "signal": "scen",
+          "reason": "Сцена."
+        },
+        {
+          "signal": "ext_mod",
+          "reason": "Модули."
+        },
+        {
+          "signal": "time",
+          "reason": "Часы."
+        },
+        {
+          "signal": "time-utc",
+          "reason": "UTC."
+        },
+        {
+          "signal": "udpp",
+          "reason": "Порт UDP."
+        },
+        {
+          "signal": "ip",
+          "reason": "IP-адрес."
+        },
+        {
+          "signal": "ver",
+          "reason": "Версия прошивки."
+        },
+        {
+          "signal": "ble-name",
+          "reason": "BLE имя."
+        },
+        {
+          "signal": "ble-mac",
+          "reason": "BLE MAC."
+        },
+        {
+          "signal": "tx-ble-pwr",
+          "reason": "Мощность BLE."
+        },
+        {
+          "signal": "dl_upd",
+          "reason": "Обновление."
+        },
+        {
+          "signal": "last_reboot",
+          "reason": "Последняя перезагрузка."
+        },
+        {
+          "signal": "upd_progress",
+          "reason": "Прогресс обновления."
+        },
+        {
+          "signal": "en-mic",
+          "reason": "Микрофон (не подтверждено)."
+        }
+      ]
+    },
+    "versions": {}
+  },
   "ujin_potato_ms_m1": {
     "device_name": "Мультисенсор Ujin",
     "manufacturer": "Ujin",
@@ -740,16 +1199,16 @@
           "icon": "mdi:lock"
         },
         {
-          "signal": "z-join",
-          "name_key": "zigbee_join",
-          "category": "config",
-          "icon": "mdi:zigbee"
-        },
-        {
           "signal": "bps",
           "name_key": "startup_sound",
           "category": "config",
           "icon": "mdi:volume-high"
+        },
+        {
+          "signal": "en-mic",
+          "name_key": "mic_enabled",
+          "category": "config",
+          "icon": "mdi:microphone"
         }
       ],
       "binary_sensors": [
@@ -757,7 +1216,9 @@
           "signal": "pir",
           "name_key": "pir",
           "category": "main",
-          "device_class": "MOTION"
+          "device_class": "MOTION",
+          "enabled_by": "pir-en",
+          "cloud": true
         },
         {
           "signal": "push-t1",
@@ -777,33 +1238,37 @@
           "signal": "co2",
           "name_key": "co2",
           "category": "main",
-          "device_class": "carbon_dioxide",
+          "device_class": "CO2",
           "unit": "ppm",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
         },
         {
           "signal": "air-pressure",
           "name_key": "air_pressure",
           "category": "main",
-          "device_class": "pressure",
+          "device_class": "PRESSURE",
           "unit": "Pa",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
         },
         {
           "signal": "air-iaq",
           "name_key": "air_iaq",
           "category": "main",
-          "device_class": null,
-          "unit": "index",
-          "state_class": "MEASUREMENT"
-        },        
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
         {
-          "signal": "rssi",
-          "name_key": "rssi",
-          "category": "diagnostic",
-          "device_class": "SIGNAL_STRENGTH",
-          "unit": "dBm",
-          "state_class": "MEASUREMENT"
+          "signal": "tvoc",
+          "name_key": "tvoc",
+          "category": "main",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
         },
         {
           "signal": "term",
@@ -811,7 +1276,9 @@
           "category": "main",
           "device_class": "TEMPERATURE",
           "unit": "°C",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
         },
         {
           "signal": "hum",
@@ -819,7 +1286,9 @@
           "category": "main",
           "device_class": "HUMIDITY",
           "unit": "%",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
         },
         {
           "signal": "lux",
@@ -827,7 +1296,9 @@
           "category": "main",
           "device_class": "ILLUMINANCE",
           "unit": "lx",
-          "state_class": "MEASUREMENT"
+          "state_class": "MEASUREMENT",
+          "enabled_by": "lux-en",
+          "cloud": true
         },
         {
           "signal": "noise-db",
@@ -835,6 +1306,23 @@
           "category": "main",
           "device_class": "SIGNAL_STRENGTH",
           "unit": "dB",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "mic-en"
+        },
+        {
+          "signal": "brd-term",
+          "name_key": "brd_term",
+          "category": "diagnostic",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
           "state_class": "MEASUREMENT"
         }
       ],
@@ -865,17 +1353,198 @@
         {
           "signal": "ledstat-on",
           "name_key": "ledstat_on",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 4278190080,
+              "label": "Выключен"
+            },
+            {
+              "value": 4294967295,
+              "label": "Белый"
+            },
+            {
+              "value": 4294901760,
+              "label": "Красный"
+            },
+            {
+              "value": 4278190335,
+              "label": "Синий"
+            },
+            {
+              "value": 4278255615,
+              "label": "Морская волна"
+            },
+            {
+              "value": 4294902015,
+              "label": "Фуксин"
+            },
+            {
+              "value": 4286611584,
+              "label": "Серый"
+            },
+            {
+              "value": 4278222848,
+              "label": "Зеленый"
+            },
+            {
+              "value": 4278255360,
+              "label": "Ярко-зеленый"
+            },
+            {
+              "value": 4286578688,
+              "label": "Темно-бордовый"
+            },
+            {
+              "value": 4278190208,
+              "label": "Темно-синий"
+            },
+            {
+              "value": 200,
+              "label": "Тёмно-Синий"
+            },
+            {
+              "value": 4286611456,
+              "label": "Оливковый"
+            },
+            {
+              "value": 4286578816,
+              "label": "Фиолетовый"
+            },
+            {
+              "value": 4278222976,
+              "label": "Серо-зеленый"
+            },
+            {
+              "value": 4294967040,
+              "label": "Желтый"
+            },
+            {
+              "value": 13107200,
+              "label": "Тёмно-Красный"
+            }
+          ]
         },
         {
           "signal": "ledstat-off",
           "name_key": "ledstat_off",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 4278190080,
+              "label": "Выключен"
+            },
+            {
+              "value": 4294967295,
+              "label": "Белый"
+            },
+            {
+              "value": 4294901760,
+              "label": "Красный"
+            },
+            {
+              "value": 4278190335,
+              "label": "Синий"
+            },
+            {
+              "value": 4278255615,
+              "label": "Морская волна"
+            },
+            {
+              "value": 4294902015,
+              "label": "Фуксин"
+            },
+            {
+              "value": 4286611584,
+              "label": "Серый"
+            },
+            {
+              "value": 4278222848,
+              "label": "Зеленый"
+            },
+            {
+              "value": 4278255360,
+              "label": "Ярко-зеленый"
+            },
+            {
+              "value": 4286578688,
+              "label": "Темно-бордовый"
+            },
+            {
+              "value": 4278190208,
+              "label": "Темно-синий"
+            },
+            {
+              "value": 200,
+              "label": "Тёмно-Синий"
+            },
+            {
+              "value": 4286611456,
+              "label": "Оливковый"
+            },
+            {
+              "value": 4286578816,
+              "label": "Фиолетовый"
+            },
+            {
+              "value": 4278222976,
+              "label": "Серо-зеленый"
+            },
+            {
+              "value": 4294967040,
+              "label": "Желтый"
+            },
+            {
+              "value": 13107200,
+              "label": "Тёмно-Красный"
+            }
+          ]
         },
         {
           "signal": "ring-sense",
           "name_key": "ring_sense",
-          "category": "config"
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Высокая"
+            },
+            {
+              "value": 2,
+              "label": "Средняя"
+            },
+            {
+              "value": 7,
+              "label": "Низкая"
+            }
+          ]
+        },
+        {
+          "signal": "pir-sen",
+          "name_key": "pir_sensitivity",
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Очень низкая"
+            },
+            {
+              "value": 25,
+              "label": "Низкая"
+            },
+            {
+              "value": 50,
+              "label": "Средняя"
+            },
+            {
+              "value": 75,
+              "label": "Высокая"
+            },
+            {
+              "value": 100,
+              "label": "Очень высокая"
+            }
+          ]
         }
       ],
       "texts": [],
@@ -884,9 +1553,747 @@
         {
           "signal": "pir-time",
           "reason": "Время последнего движения (метка времени)."
+        },
+        {
+          "signal": "mesh_info",
+          "reason": "JSON-строка с информацией о Mesh."
+        },
+        {
+          "signal": "tx-ble-pwr",
+          "reason": "Мощность BLE (не подтверждено)."
+        },
+        {
+          "signal": "wmesh_en",
+          "reason": "Mesh (не подтверждено)."
+        },
+        {
+          "signal": "wmesh_id",
+          "reason": "Mesh ID."
+        },
+        {
+          "signal": "wid_auto",
+          "reason": "Авто."
+        },
+        {
+          "signal": "alw-rjn",
+          "reason": "Реконнект."
+        },
+        {
+          "signal": "ble-scan",
+          "reason": "BLE-сканирование."
+        },
+        {
+          "signal": "bt-dbl",
+          "reason": "Bluetooth."
+        },
+        {
+          "signal": "coff-bme",
+          "reason": "Коррекция BME."
+        },
+        {
+          "signal": "coff-ntc",
+          "reason": "Коррекция NTC."
         }
       ]
     },
     "versions": {}
-  } 
+  },
+  "ujin-potato-dm-m1": {
+    "device_name": "Диммер Ujin Potato DM",
+    "manufacturer": "Ujin",
+    "model": "ujin-potato-dm-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "reg-dmx-a1",
+          "name_key": "dim_mode_a1",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "reg-dmx-a2",
+          "name_key": "dim_mode_a2",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "bps",
+          "name_key": "startup_sound",
+          "category": "config",
+          "icon": "mdi:volume-high"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "pir",
+          "name_key": "pir",
+          "category": "main",
+          "device_class": "MOTION",
+          "enabled_by": "pir-en",
+          "cloud": true
+        },
+        {
+          "signal": "push-t1",
+          "name_key": "push_t1",
+          "category": "main",
+          "device_class": ""
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "term",
+          "name_key": "term",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
+        },
+        {
+          "signal": "hum",
+          "name_key": "hum",
+          "category": "main",
+          "device_class": "HUMIDITY",
+          "unit": "%",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
+        },
+        {
+          "signal": "lux",
+          "name_key": "lux",
+          "category": "main",
+          "device_class": "ILLUMINANCE",
+          "unit": "lx",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "lux-en",
+          "cloud": true
+        },
+        {
+          "signal": "co2",
+          "name_key": "co2",
+          "category": "main",
+          "device_class": "CO2",
+          "unit": "ppm",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
+        {
+          "signal": "tvoc",
+          "name_key": "tvoc",
+          "category": "main",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
+        {
+          "signal": "air-pressure",
+          "name_key": "air_pressure",
+          "category": "main",
+          "device_class": "PRESSURE",
+          "unit": "Pa",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
+        {
+          "signal": "air-iaq",
+          "name_key": "air_iaq",
+          "category": "main",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
+        {
+          "signal": "noise-db",
+          "name_key": "noise_db",
+          "category": "main",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dB",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "mic-en"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость индикатора",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        }
+      ],
+      "lights": [
+        {
+          "signal": "lamp_a1",
+          "name_key": "lamp_a1",
+          "category": "main",
+          "brightness_max_key": "max-lg-a1",
+          "cloud": true
+        },
+        {
+          "signal": "lamp_a2",
+          "name_key": "lamp_a2",
+          "category": "main",
+          "brightness_max_key": "max-lg-a2",
+          "cloud": true
+        }
+      ],
+      "valves": [],
+      "climate": [],
+      "buttons": [
+        {
+          "signal": "show-you",
+          "name_key": "show_you",
+          "category": "config",
+          "icon": "mdi:alarm-light"
+        }
+      ],
+      "selects": [
+        {
+          "signal": "ring-sense",
+          "name_key": "ring_sense",
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Высокая"
+            },
+            {
+              "value": 2,
+              "label": "Средняя"
+            },
+            {
+              "value": 3,
+              "label": "Низкая"
+            }
+          ]
+        }
+      ],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "ss-tbl",
+          "reason": "Матрица связей."
+        },
+        {
+          "signal": "soft_off_tm",
+          "reason": "Время мягкого выключения."
+        }
+      ]
+    },
+    "versions": {}
+  },
+  "ujin-potato-id-m1": {
+    "device_name": "Диммер Ujin Potato ID",
+    "manufacturer": "Ujin",
+    "model": "ujin-potato-id-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "reg-dmx-a1",
+          "name_key": "dim_mode_a1",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "reg-dmx-a2",
+          "name_key": "dim_mode_a2",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "bt-dbl",
+          "name_key": "one_button_mode",
+          "category": "config",
+          "icon": "mdi:gesture-tap-button"
+        }
+      ],
+      "binary_sensors": [],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "brd-term",
+          "name_key": "brd_term",
+          "category": "diagnostic",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [],
+      "lights": [
+        {
+          "signal": "lamp_a1",
+          "name_key": "lamp_a1",
+          "category": "main",
+          "brightness_max_key": "max-lg-a1",
+          "cloud": true
+        },
+        {
+          "signal": "lamp_a2",
+          "name_key": "lamp_a2",
+          "category": "main",
+          "brightness_max_key": "max-lg-a2",
+          "cloud": true
+        }
+      ],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": []
+    },
+    "versions": {}
+  },
+  "int_switch_m4": {
+    "device_name": "Коммутатор встраиваемый Ujin Connect-in",
+    "manufacturer": "Ujin",
+    "model": "int_switch_m4",
+    "base": {
+      "switches": [
+        {
+          "signal": "rele1",
+          "name_key": "rele1",
+          "category": "main",
+          "cloud": true
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "in1",
+          "name_key": "in1",
+          "category": "main"
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "brd-term",
+          "name_key": "brd_term",
+          "category": "diagnostic",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "power",
+          "name_key": "power",
+          "category": "main",
+          "device_class": "POWER",
+          "unit": "W",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "current",
+          "name_key": "current",
+          "category": "main",
+          "device_class": "CURRENT",
+          "unit": "A",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "pwr-ac-in",
+          "name_key": "pwr_ac_in",
+          "category": "diagnostic",
+          "device_class": "VOLTAGE",
+          "unit": "V",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": []
+    },
+    "versions": {}
+  },
+  "ujin-potato-ld-m1": {
+    "device_name": "Контроллер протечки Ujin Potato LD",
+    "manufacturer": "Ujin",
+    "model": "ujin-potato-ld-m1",
+    "base": {
+      "switches": [
+        {
+          "signal": "en-bz",
+          "name_key": "leak_buzzer",
+          "category": "config",
+          "icon": "mdi:bullhorn"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "rele-w-inv",
+          "name_key": "valve_inversion",
+          "category": "config",
+          "icon": "mdi:tune-vertical"
+        },
+        {
+          "signal": "bps",
+          "name_key": "startup_sound",
+          "category": "config",
+          "icon": "mdi:volume-high"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "alarm",
+          "name_key": "leak_alarm",
+          "category": "main",
+          "device_class": "MOISTURE",
+          "cloud": true
+        },
+        {
+          "signal": "int-sen",
+          "name_key": "leak_int",
+          "category": "main",
+          "device_class": "MOISTURE"
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость светодиодов",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        }
+      ],
+      "lights": [],
+      "valves": [
+        {
+          "signal": "rele-w",
+          "name_key": "leak_valve",
+          "category": "main",
+          "icon": "mdi:water-pump",
+          "alarm_key": "alarm",
+          "inverted_by": "rele-w-inv",
+          "cloud": true
+        }
+      ],
+      "climate": [],
+      "buttons": [],
+      "selects": [
+        {
+          "signal": "ring-sense",
+          "name_key": "ring_sense",
+          "category": "config",
+          "options": [
+            {
+              "value": 1,
+              "label": "Высокая"
+            },
+            {
+              "value": 2,
+              "label": "Средняя"
+            },
+            {
+              "value": 3,
+              "label": "Низкая"
+            }
+          ]
+        }
+      ],
+      "texts": [],
+      "covers": [],
+      "unclear": []
+    },
+    "versions": {}
+  },
+  "msensor_m32": {
+    "device_name": "Мультисенсор Ujin",
+    "manufacturer": "Ujin",
+    "model": "msensor_m32",
+    "base": {
+      "switches": [
+        {
+          "signal": "led-adpt",
+          "name_key": "led_adaptive",
+          "category": "config",
+          "icon": "mdi:brightness-auto"
+        },
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        },
+        {
+          "signal": "en-arm",
+          "name_key": "en_arm",
+          "category": "config",
+          "icon": "mdi:shield"
+        }
+      ],
+      "binary_sensors": [
+        {
+          "signal": "pir",
+          "name_key": "pir",
+          "category": "main",
+          "device_class": "MOTION",
+          "enabled_by": "pir-en"
+        }
+      ],
+      "sensors": [
+        {
+          "signal": "rssi",
+          "name_key": "rssi",
+          "category": "diagnostic",
+          "device_class": "SIGNAL_STRENGTH",
+          "unit": "dBm",
+          "state_class": "MEASUREMENT"
+        },
+        {
+          "signal": "term",
+          "name_key": "term",
+          "category": "main",
+          "device_class": "TEMPERATURE",
+          "unit": "°C",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
+        },
+        {
+          "signal": "hum",
+          "name_key": "hum",
+          "category": "main",
+          "device_class": "HUMIDITY",
+          "unit": "%",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "term-en",
+          "cloud": true
+        },
+        {
+          "signal": "lux",
+          "name_key": "lux",
+          "category": "main",
+          "device_class": "ILLUMINANCE",
+          "unit": "lx",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "lux-en",
+          "cloud": true
+        },
+        {
+          "signal": "co2",
+          "name_key": "co2",
+          "category": "main",
+          "device_class": "CO2",
+          "unit": "ppm",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        },
+        {
+          "signal": "tvoc",
+          "name_key": "tvoc",
+          "category": "main",
+          "state_class": "MEASUREMENT",
+          "enabled_by": "qua-en",
+          "cloud": true
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "led-bright",
+          "name": "Яркость индикатора",
+          "category": "config",
+          "icon": "mdi:brightness-6",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        },
+        {
+          "signal": "pir-sen",
+          "name": "Чувствительность PIR",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 100,
+          "step": 1
+        }
+      ],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "ble-cnt",
+          "reason": "BLE-счётчик."
+        },
+        {
+          "signal": "ble.nm",
+          "reason": "BLE имя."
+        },
+        {
+          "signal": "ble.addr",
+          "reason": "BLE адрес."
+        },
+        {
+          "signal": "ble.rssi",
+          "reason": "BLE RSSI."
+        },
+        {
+          "signal": "ble.raw",
+          "reason": "BLE raw."
+        },
+        {
+          "signal": "ble-type",
+          "reason": "Тип BLE-устройства."
+        },
+        {
+          "signal": "lqi",
+          "reason": "Качество связи."
+        },
+        {
+          "signal": "wnd_det",
+          "reason": "Детектор окна."
+        }
+      ]
+    },
+    "versions": {}
+  },
+  "ujin-module-m1810": {
+    "device_name": "Термоголовка Ujin (Zigbee)",
+    "manufacturer": "Ujin",
+    "model": "ujin-module-m1810",
+    "base": {
+      "switches": [
+        {
+          "signal": "kid-bl",
+          "name_key": "child_lock",
+          "category": "config",
+          "icon": "mdi:lock"
+        }
+      ],
+      "binary_sensors": [],
+      "sensors": [
+        {
+          "signal": "ble-type",
+          "name_key": "ble_type",
+          "category": "diagnostic",
+          "icon": "mdi:bluetooth"
+        },
+        {
+          "signal": "lqi",
+          "name_key": "lqi",
+          "category": "diagnostic",
+          "unit": "dB",
+          "state_class": "MEASUREMENT"
+        }
+      ],
+      "meters": [],
+      "numbers": [
+        {
+          "signal": "tmxs2",
+          "name": "Макс. температура",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        },
+        {
+          "signal": "tmn2",
+          "name": "Мин. температура",
+          "category": "config",
+          "icon": "",
+          "min": 0,
+          "max": 50,
+          "step": 1
+        },
+        {
+          "signal": "coff-term",
+          "name": "Коррекция температуры",
+          "category": "config",
+          "icon": "",
+          "min": -50,
+          "max": 50,
+          "step": 1
+        }
+      ],
+      "lights": [],
+      "valves": [],
+      "climate": [],
+      "buttons": [],
+      "selects": [],
+      "texts": [],
+      "covers": [],
+      "unclear": [
+        {
+          "signal": "wnd_det",
+          "reason": "Детектор окна."
+        },
+        {
+          "signal": "msensor-sn",
+          "reason": "Серийный номер материнского сенсора."
+        }
+      ]
+    },
+    "versions": {}
+  }
 }

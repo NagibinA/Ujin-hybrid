@@ -35,6 +35,7 @@ from .const import (
     VALVE_KEYS,
 )
 from .ir_decoder import decode_irraw
+from .manifest_entities import get_module_model
 from .protocol import (
     ParsedPacket,
     build_management_command,
@@ -47,11 +48,8 @@ _LOGGER = logging.getLogger(__name__)
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
-# Таймауты доступности: 300с для всех, 3600с для виртуальных
 DEVICE_TIMEOUT = 300
 VIRTUAL_DEVICE_TIMEOUT = 3600
-
-MODULE_MODEL_CODES = {112: "ujin-cps"}
 
 _INSTANT_KEYS = frozenset(
     (
@@ -106,6 +104,7 @@ class UjinDevice:
     is_virtual: bool = False
     module_models: dict[int, int] = field(default_factory=dict)
     local_keys: set[str] = field(default_factory=set)
+    last_raw: dict[str, Any] = field(default_factory=dict)
 
     @property
     def available(self) -> bool:
@@ -299,6 +298,13 @@ class UjinHub:
             device.ip_address = addr[0]
             if packet.model and packet.model != "UJIN device":
                 device.model = packet.model
+        
+
+        # Сохраняем сырой пакет ТОЛЬКО если это полный статус (есть csc)
+        # В дельтах csc нет, в полном статусе он всегда присутствует.
+        if "csc" in packet.signals or "csc" in str(packet.raw):
+            device.last_raw = packet.raw
+
         if packet.token:
             device.token = packet.token
         if (udpp := packet.signals.get("udpp")) is not None:
@@ -308,6 +314,15 @@ class UjinHub:
                 pass
 
         self._refresh_bindings(device, packet)
+        if "ext_mod.id" in packet.signals and "ext_mod.m" in packet.signals:
+            try:
+                mod_id = int(packet.signals["ext_mod.id"])
+                mod_type = int(packet.signals["ext_mod.m"])
+                if mod_id:
+                    device.module_models[mod_id] = mod_type
+            except (TypeError, ValueError):
+                pass
+
         device.signals.update(packet.signals)
         device.local_keys.update(packet.signals.keys())
         device.last_seen = datetime.now(timezone.utc)
@@ -332,21 +347,21 @@ class UjinHub:
                         device, sn_signals["int-sen"], sn_signals.get("int-evt")
                     )
                 
-                # Обработка ИК из sensor_updates (для sn:0)
-                # Обработка ИК из sensor_updates (для sn:0)
                 if "irraw" in sn_signals:
-                    self.hass.bus.async_fire(
-                        "ujin_ir_received",
-                        {
-                            "serial": serial,
-                            "protocol": "Unknown",
-                            "address": None,
-                            "command": None,
-                            "data": None,
-                            "bits": 0,
-                            "raw": sn_signals["irraw"],
-                        },
-                    )
+                    decoded = decode_irraw(sn_signals["irraw"])
+                    if decoded:
+                        self.hass.bus.async_fire(
+                            "ujin_ir_received",
+                            {
+                                "serial": serial,
+                                "protocol": decoded.protocol,
+                                "address": decoded.address,
+                                "command": decoded.command,
+                                "data": decoded.data,
+                                "bits": decoded.bits,
+                                "raw": decoded.raw,
+                            },
+                        )
                 
                 self._dispatch_updated(device, force=self._wants_instant(sn_signals))
                 continue
@@ -362,22 +377,22 @@ class UjinHub:
                     device, sn_device, sn_signals["int-sen"], sn_signals.get("int-evt")
                 )
 
-        # Обработка ИК из packet.signals (для общего пакета)
-        # Обработка ИК из packet.signals (для общего пакета)
         for key in IR_RAW_KEYS:
             if key in packet.signals:
-                self.hass.bus.async_fire(
-                    "ujin_ir_received",
-                    {
-                        "serial": serial,
-                        "protocol": "Unknown",
-                        "address": None,
-                        "command": None,
-                        "data": None,
-                        "bits": 0,
-                        "raw": packet.signals[key],
-                    },
-                )
+                decoded = decode_irraw(packet.signals[key])
+                if decoded:
+                    self.hass.bus.async_fire(
+                        "ujin_ir_received",
+                        {
+                            "serial": serial,
+                            "protocol": decoded.protocol,
+                            "address": decoded.address,
+                            "command": decoded.command,
+                            "data": decoded.data,
+                            "bits": decoded.bits,
+                            "raw": decoded.raw,
+                        },
+                    )
 
     def _refresh_bindings(self, device: UjinDevice, packet: ParsedPacket) -> None:
         modules = _extract_modules(packet.raw)
@@ -386,15 +401,20 @@ class UjinHub:
 
     def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice:
         code = controller.module_models.get(sn)
+        model = None
+        
         if code is not None:
-            model = MODULE_MODEL_CODES.get(code, f"ujin-module-m{code}")
+            model = get_module_model(code)
+            if not model:
+                model = f"ujin-module-m{code}"
         else:
             model = "UJIN sensor"
+            
         sn_device = UjinDevice(serial=sn, model=model, ip_address="", is_virtual=True)
         self.devices[sn] = sn_device
         _LOGGER.info(
-            "UJIN: registered virtual sensor sn=%s (m=%s) from controller %s",
-            sn, code, controller.serial,
+            "UJIN: registered virtual sensor sn=%s (m=%s, model=%s) from controller %s",
+            sn, code, model, controller.serial,
         )
         async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, sn)
         return sn_device

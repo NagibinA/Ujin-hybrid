@@ -2,8 +2,18 @@
 
 DOMAIN = "ujin"
 
-# Платформы, которые мы поддерживаем
-PLATFORMS = ["switch", "sensor", "binary_sensor", "light", "number", "button", "select", "valve"]
+# Все платформы, которые мы поддерживаем
+PLATFORMS = [
+    "switch",
+    "sensor",
+    "binary_sensor",
+    "light",
+    "number",
+    "button",
+    "select",
+    "valve",
+    "climate",
+]
 
 CONNECTION_MODE_LOCAL = "local"
 CONNECTION_MODE_CLOUD = "cloud"

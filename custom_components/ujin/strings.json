@@ -72,9 +72,13 @@
       "in1": { "name": "Input 1" },
       "in2": { "name": "Input 2" },
       "board_voltage": { "name": "Board voltage" },
-      "co2": { "name": "Carbon Dioxide" },
-      "air_pressure": { "name": "Air Pressure" },
-      "air_iaq": { "name": "Air Quality Index" }
+      "co2": { "name": "CO2" },
+      "air_pressure": { "name": "Pressure" },
+      "air_iaq": { "name": "Air quality" },
+      "sensor_term": { "name": "Air temperature" },
+      "sensor_term_sex": { "name": "Floor temperature" },
+      "sensor_brd_term": { "name": "Board temperature" },
+      "regulator_state": { "name": "Regulator state" }
     },
     "switch": {
       "rele1": { "name": "Relay 1" },
@@ -98,7 +102,9 @@
       "wet_clean": { "name": "Wet cleaning" },
       "startup_sound": { "name": "Startup sound" },
       "leak_buzzer": { "name": "Alarm buzzer" },
-      "valve_inversion": { "name": "Valve inversion" }
+      "valve_inversion": { "name": "Valve inversion" },
+      "floor_enabled": { "name": "Floor temperature sensor" },
+      "rele_inv": { "name": "Relay inversion" }
     },
     "binary_sensor": {
       "in1": { "name": "Input 1" },
@@ -121,7 +127,8 @@
       "ledstat_off": { "name": "LED color (off)" },
       "switch_type_1": { "name": "Switch type, channel 1" },
       "switch_type_2": { "name": "Switch type, channel 2" },
-      "ring_sense": { "name": "Button sensitivity" }
+      "ring_sense": { "name": "Button sensitivity" },
+      "pir_sensitivity": { "name": "PIR sensitivity" }
     },
     "valve": {
       "leak_valve": { "name": "Water valve" }

@@ -15,46 +15,6 @@ from .const import DOMAIN, SIGNAL_DEVICE_ADDED
 from .entity import UjinEntity
 from .manifest_entities import is_known_model, manifest_specs
 
-# Маппинг цветов (название -> код)
-COLOR_MAP = {
-    "Выключен": 4278190080,
-    "Белый": 4294967295,
-    "Красный": 4294901760,
-    "Синий": 4278190335,
-    "Морская волна": 4278255615,
-    "Фуксин": 4294902015,
-    "Серый": 4286611584,
-    "Зеленый": 4278222848,
-    "Ярко-зеленый": 4278255360,
-    "Темно-бордовый": 4286578688,
-    "Темно-синий": 4278190208,
-    "Тёмно-Синий": 200,
-    "Оливковый": 4286611456,
-    "Фиолетовый": 4286578816,
-    "Серо-зеленый": 4278222976,
-    "Желтый": 4294967040,
-    "Тёмно-Красный": 13107200,
-}
-CODE_TO_COLOR = {v: k for k, v in COLOR_MAP.items()}
-
-# Маппинг типов выключателя (tps)
-TPS_MAP = {
-    "Не использовать": 0,
-    "Стандартный": 1,
-    "Проходной": 2,
-    "Без фиксации замыкающий": 3,
-    "Без фиксации размыкающий": 4,
-}
-TPS_TO_CODE = {v: k for k, v in TPS_MAP.items()}
-
-# Маппинг чувствительности сенсорных кнопок (ring-sense)
-RING_SENSE_MAP = {
-    "Высокая": 1,
-    "Средняя": 2,
-    "Низкая": 7,
-}
-RING_SENSE_TO_CODE = {v: k for k, v in RING_SENSE_MAP.items()}
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -105,7 +65,7 @@ class UjinManifestSelect(UjinEntity, SelectEntity):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = spec.signal
         self._attr_unique_id = spec.unique_id
-        
+        self._is_cloud = spec.cloud
         if spec.name:
             self._attr_name = spec.name
         elif spec.translation_key:
@@ -113,20 +73,22 @@ class UjinManifestSelect(UjinEntity, SelectEntity):
         else:
             self._attr_name = spec.signal
 
-        if self._signal in ("ledstat-on", "ledstat-off"):
-            self._attr_options = list(COLOR_MAP.keys())
-            self._select_type = "color"
-        elif self._signal in ("tps1", "tps2"):
-            self._attr_options = list(TPS_MAP.keys())
-            self._select_type = "tps"
-        elif self._signal == "ring-sense":
-            self._attr_options = list(RING_SENSE_MAP.keys())
-            self._select_type = "ring-sense"
-        else:
-            opts = spec.options or ""
-            self._attr_options = [o.strip() for o in opts.split(",") if o.strip()]
-            self._select_type = "generic"
-            
+        self._options_map: dict[int, str] = {}
+        self._reverse_map: dict[str, int] = {}
+        
+        options_data = spec.options or []
+        if isinstance(options_data, list):
+            for opt in options_data:
+                if isinstance(opt, dict) and "value" in opt and "label" in opt:
+                    try:
+                        val = int(opt["value"])
+                    except (ValueError, TypeError):
+                        continue
+                    self._options_map[val] = str(opt["label"])
+                    self._reverse_map[str(opt["label"])] = val
+
+        self._attr_options = list(self._reverse_map.keys())
+        
         if spec.icon:
             self._attr_icon = spec.icon
             
@@ -140,29 +102,17 @@ class UjinManifestSelect(UjinEntity, SelectEntity):
         val = self._signals.get(self._signal)
         if val is None:
             return None
-            
         try:
             int_val = int(val)
         except (ValueError, TypeError):
             return str(val)
-
-        if self._select_type == "color":
-            return CODE_TO_COLOR.get(int_val)
-        elif self._select_type == "tps":
-            return TPS_TO_CODE.get(int_val)
-        elif self._select_type == "ring-sense":
-            return RING_SENSE_TO_CODE.get(int_val)
-        return str(val)
+        
+        return self._options_map.get(int_val)
 
     async def async_select_option(self, option: str) -> None:
-        if self._select_type == "color":
-            val = COLOR_MAP.get(option, 0)
-        elif self._select_type == "tps":
-            val = TPS_MAP.get(option, 0)
-        elif self._select_type == "ring-sense":
-            val = RING_SENSE_MAP.get(option, 0)
-        else:
-            val = option
+        val = self._reverse_map.get(option)
+        if val is None:
+            return
             
         await async_send_device_changes(
             self.hass,

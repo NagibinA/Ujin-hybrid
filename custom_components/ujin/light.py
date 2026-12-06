@@ -72,35 +72,36 @@ async def async_setup_entry(
 
 
 class UjinDimmerLight(UjinEntity, LightEntity):
-    """Один канал диммера (lamp_a1 / lamp_a2)."""
-
-    def __init__(
-        self,
-        coordinator,
-        dev: dict[str, Any],
-        hub,
-        entry_id: str,
-        spec: Any,
-    ) -> None:
+    def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = spec.signal
         self._max_key = spec.brightness_max_key
-        
         self._attr_unique_id = spec.unique_id
-        
+        self._is_cloud = spec.cloud
         if spec.name:
             self._attr_name = spec.name
         elif spec.translation_key:
             self._attr_translation_key = spec.translation_key
         else:
             self._attr_name = f"Light {self._signal}"
-            
         if spec.icon:
             self._attr_icon = spec.icon
 
     @property
+    def _is_dimming_enabled(self) -> bool:
+        if self._signal == "lamp_a1":
+            reg_key = "reg-dmx-a1"
+        elif self._signal == "lamp_a2":
+            reg_key = "reg-dmx-a2"
+        else:
+            return True
+        val = self._signals.get(reg_key)
+        if val is None:
+            return True
+        return _to_int(val) > 0
+
+    @property
     def _max_value(self) -> int:
-        """Максимальное значение яркости (обычно 100)."""
         if self._max_key:
             val = _to_int(self._signals.get(self._max_key))
             if val > 0:
@@ -109,6 +110,8 @@ class UjinDimmerLight(UjinEntity, LightEntity):
 
     @property
     def supported_color_modes(self) -> set[ColorMode]:
+        if not self._is_dimming_enabled:
+            return {ColorMode.ONOFF}
         signals = self._signals
         if all(key in signals for key in ("r", "g", "b")):
             return {ColorMode.RGB}
@@ -116,6 +119,8 @@ class UjinDimmerLight(UjinEntity, LightEntity):
 
     @property
     def color_mode(self) -> ColorMode:
+        if not self._is_dimming_enabled:
+            return ColorMode.ONOFF
         signals = self._signals
         if all(key in signals for key in ("r", "g", "b")):
             return ColorMode.RGB
@@ -127,6 +132,8 @@ class UjinDimmerLight(UjinEntity, LightEntity):
 
     @property
     def brightness(self) -> int | None:
+        if not self._is_dimming_enabled:
+            return None
         value = _to_int(self._signals.get(self._signal, 0))
         if value <= 0:
             return 0
@@ -134,6 +141,8 @@ class UjinDimmerLight(UjinEntity, LightEntity):
 
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
+        if not self._is_dimming_enabled:
+            return None
         signals = self._signals
         if all(key in signals for key in ("r", "g", "b")):
             return (
@@ -145,17 +154,15 @@ class UjinDimmerLight(UjinEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         changes: dict[str, Any] = {}
-        if kwargs.get(ATTR_BRIGHTNESS) is not None:
+        if kwargs.get(ATTR_BRIGHTNESS) is not None and self._is_dimming_enabled:
             br = kwargs[ATTR_BRIGHTNESS]
             changes[self._signal] = max(1, round((br / 255) * self._max_value))
         else:
             current = _to_int(self._signals.get(self._signal, 0))
             changes[self._signal] = current if current > 0 else self._max_value
-            
         rgb = kwargs.get(ATTR_RGB_COLOR)
-        if rgb and ColorMode.RGB in self.supported_color_modes:
+        if rgb and self._is_dimming_enabled and ColorMode.RGB in self.supported_color_modes:
             changes.update({"r": rgb[0], "g": rgb[1], "b": rgb[2]})
-            
         await async_send_device_changes(
             self.hass, self._entry_id, self._serial, changes
         )

@@ -51,10 +51,11 @@
   .err{color:var(--err)} .warn{color:var(--warn)} .ok{color:var(--ok)}
   .vlist{max-height:180px;overflow:auto;font-size:12px;margin:0;padding-left:18px}
   #preview{background:#0f1720;color:#d8e4f0;padding:10px;border-radius:8px;font:12px/1.4 ui-monospace,Consolas,monospace;max-height:340px;overflow:auto;white-space:pre}
-  #modal,#importModal,#dictModal{position:fixed;inset:0;background:rgba(10,20,30,.45);display:none;align-items:center;justify-content:center;z-index:50}
-  #modal.show,#importModal.show,#dictModal.show{display:flex}
-  #modal .box,#importModal .box,#dictModal .box{background:#fff;border-radius:10px;padding:14px;width:min(640px,92vw)}
+  #modal,#importModal,#dictModal,#optionsModal{position:fixed;inset:0;background:rgba(10,20,30,.45);display:none;align-items:center;justify-content:center;z-index:50}
+  #modal.show,#importModal.show,#dictModal.show,#optionsModal.show{display:flex}
+  #modal .box,#importModal .box,#dictModal .box,#optionsModal .box{background:#fff;border-radius:10px;padding:14px;width:min(640px,92vw)}
   #importModal .box{width:min(940px,95vw)}
+  #optionsModal .box{width:min(640px,92vw)}
   #importArea{width:100%;height:140px;font:12px/1.4 ui-monospace,Consolas,monospace}
   #importPrev table{border-collapse:collapse;font-size:12px;width:100%}
   #importPrev td,#importPrev th{border:1px solid var(--line);padding:2px 6px;text-align:left;vertical-align:top}
@@ -76,15 +77,17 @@
   .dcard .drow{display:flex;gap:6px;margin-bottom:6px}
   .dcard .drow input{flex:1;font-size:12px;padding:3px 6px;min-width:0}
   .dsigta{width:100%;height:56px;font:11px/1.4 ui-monospace,Consolas,monospace;box-sizing:border-box}
+  /* Стили для модалки options */
+  .opt-row{display:flex;gap:6px;margin-bottom:4px;align-items:center}
+  .opt-row input{flex:1}
 </style>
 </head>
 <body>
 <header>
-  <b>UJIN Manifest Editor <span style="opacity:.55;font-size:12px">v6.2 (перечисление → select; автопереименование в моделях)</span></b>
+  <b>UJIN Manifest Editor <span style="opacity:.55;font-size:12px">v7.0 (enabled_by, cloud, options-список)</span></b>
   <button onclick="document.getElementById('fileInp').click()">📂 Открыть файл</button>
   <button onclick="openInsert()">Вставить JSON</button>
   <button onclick="openImport()">Импорт из ответа</button>
-  <button onclick="loadTemplate()">Шаблон v2.1</button>
   <button onclick="restoreDraft()">Восстановить черновик</button>
   <button onclick="clearDraft()">Удалить черновик</button>
   <button id="undoBtn" onclick="undo()" disabled>↩ Отменить (0)</button>
@@ -135,25 +138,38 @@
     <button class="primary" onclick="closeDict()">Готово</button>
   </div>
 </div></div>
+<div id="optionsModal"><div class="box">
+  <h3 style="margin:0 0 6px">Редактор списка options</h3>
+  <div class="hint" style="padding:0 0 6px">Добавьте пары «код (число)» и «название» (строка). Код будет отправляться устройству, название — показываться в HA.</div>
+  <div id="optionsList" style="max-height:40vh;overflow:auto"></div>
+  <div style="margin-top:6px">
+    <button onclick="addOptionRow()">+ Добавить пару</button>
+  </div>
+  <div style="margin-top:8px;text-align:right">
+    <button onclick="closeOptions()">Отмена</button>
+    <button class="primary" onclick="saveOptions()">Сохранить</button>
+  </div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
 "use strict";
 const SECTIONS=["switches","binary_sensors","sensors","meters","numbers","lights","valves","climate","buttons","selects","texts","covers","unclear"];
 const SEC_LABEL={switches:"switches",binary_sensors:"binary_sensors",sensors:"sensors",meters:"meters",numbers:"numbers",lights:"lights",valves:"valves",climate:"climate",buttons:"buttons",selects:"selects",texts:"texts",covers:"covers",unclear:"unclear"};
+// Добавлены поля enabled_by и cloud для всех секций, где они имеют смысл
 const FIELDS={
- switches:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"]],
- binary_sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"]],
- sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"]],
- meters:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"]],
- numbers:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["min","Min","num"],["max","Max","num"],["step","Step","num"]],
- lights:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["brightness_max_key","Max из сигнала","text"]],
- valves:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["alarm_key","Сигнал тревоги","text"]],
- climate:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"]],
- buttons:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_bdc"]],
- selects:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["options","Опции (через запятую)","text"]],
- texts:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"]],
- covers:[["signal","Сигнал открыть","text"],["signal_close","Сигнал закрыть","text"],["signal_stop","Сигнал стоп","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"]],
+ switches:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ binary_sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["inverted_by","Инверсия","text"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ sensors:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ meters:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_dc"],["unit","Ед. изм.","text"],["state_class","State class","sel_sc"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ numbers:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["min","Min","num"],["max","Max","num"],["step","Step","num"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ lights:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["brightness_max_key","Max из сигнала","text"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ valves:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["icon","Иконка","text"],["alarm_key","Сигнал тревоги","text"],["inverted_by","Инверсия","text"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ climate:[["signal","Сигнал","text"],["name","Название","text"],["category","Категория","sel_cat"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ buttons:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["device_class","Класс","sel_bdc"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ selects:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["options","Опции","btn_options"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ texts:[["signal","Сигнал","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
+ covers:[["signal","Сигнал открыть","text"],["signal_close","Сигнал закрыть","text"],["signal_stop","Сигнал стоп","text"],["name_key","Ключ имени","text"],["category","Категория","sel_cat"],["enabled_by","enabled_by","text"],["cloud","Облако","chk"]],
  unclear:[["signal","Сигнал","text"],["reason","Причина","text"]]
 };
 const BUTTON_DCS=["","RESTART","UPDATE","IDENTIFY"];
@@ -296,6 +312,7 @@ function resetDict(){
 loadDict();
 const DEFAULT_REASON="Назначение не подтверждено.";
 let manifest=null, undoStack=[], openDevs={}, openSecs={};
+let optionsEditState=null; // {dev, ct, vid, sec, i, arr}
 const $=id=>document.getElementById(id);
 
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200);}
@@ -321,7 +338,7 @@ function newDeviceObj(){return {device_name:"Новое устройство",ma
 /* нормализация плоского манифеста → base + versions (сохраняет существующие versions) */
 function normalize(obj){
   Object.keys(obj).forEach(k=>{
-    if(k==="_meta"||k==="_integration")return;
+    if(k==="_meta"||k==="_integration"||k==="_modules")return;
     const d=obj[k];
     if(typeof d!=="object"||d===null||Array.isArray(d))return;
     if(!d.base){
@@ -354,7 +371,7 @@ function makeEntity(sec,signal){
     case"valves":return Object.assign(base,{name_key:sigKey(signal),category:"main",icon:"",alarm_key:""});
     case"climate":return Object.assign(base,{name:signal,category:"main"});
     case"buttons":return Object.assign(base,{name_key:sigKey(signal),category:"main",device_class:""});
-    case"selects":return Object.assign(base,{name_key:sigKey(signal),category:"config",options:""});
+    case"selects":return Object.assign(base,{name_key:sigKey(signal),category:"config",options:[]});
     case"texts":return Object.assign(base,{name_key:sigKey(signal),category:"config"});
     case"covers":return Object.assign(base,{name_key:sigKey(signal),category:"main",signal_close:"",signal_stop:""});
   }
@@ -434,6 +451,7 @@ function updField(el){
   const obj=getEntity(d);
   if(!obj)return;
   if(d.t==="num"){obj[d.k]=el.value===""?"":parseFloat(el.value);}
+  else if(d.t==="chk"){obj[d.k]=el.checked;}
   else obj[d.k]=el.value;
   saveDraft();revalidate();
 }
@@ -470,7 +488,7 @@ function loadJson(text,label){
   let obj;try{obj=JSON.parse(text);}catch(e){toast("Ошибка JSON: "+e.message);return;}
   normalize(obj);
   manifest=obj;undoStack=[];updateUndoBtn();
-  Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration")openDevs[k]=true;});
+  Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration"&&k!=="_modules")openDevs[k]=true;});
   openSecs={};
   saveDraft();render();toast((label?label+": ":"")+"загружено");}
 function openInsert(){$("modal").classList.add("show");}
@@ -494,7 +512,7 @@ function revalidate(){
   else if(typeof o._integration!=="object"||Array.isArray(o._integration))
     errs.push("_integration: должен быть объектом (не строкой)");
   Object.keys(o).forEach(k=>{
-    if(k==="_meta"||k==="_integration")return;
+    if(k==="_meta"||k==="_integration"||k==="_modules")return;
     const dev=o[k];
     if(typeof dev!=="object"||dev===null||Array.isArray(dev)){errs.push(k+": устройство должно быть объектом");return;}
     if(!dev.device_name)warns.push(k+": нет device_name");
@@ -536,10 +554,26 @@ function revalidate(){
             if(e.category==="diagnostic"&&e.device_class!=="IDENTIFY")
               errs.push(tag+": diagnostic у кнопки допустим только с классом IDENTIFY");
           }
-          if(sec==="selects"&&(!e.options||!String(e.options).trim()))
-            errs.push(tag+": у select пустой список options");
+          if(sec==="selects"){
+            if(!e.options||!Array.isArray(e.options)||!e.options.length)
+              errs.push(tag+": у select пустой список options");
+            else {
+              e.options.forEach((opt,j)=>{
+                if(typeof opt!=="object"||!("value" in opt)||!("label" in opt))
+                  errs.push(tag+".options["+j+"]: ожидается {value, label}");
+              });
+            }
+          }
           if(sec==="covers"&&!e.signal_close)
             warns.push(tag+": нет сигнала закрытия — крышка сможет только открываться");
+          if(e.enabled_by){
+            const allSignals = new Set();
+            containersOf(dev).forEach(CC=>SECTIONS.forEach(s=>{
+              (CC.obj[s]||[]).forEach(en=>{if(en.signal)allSignals.add(en.signal);});
+            }));
+            if(!allSignals.has(e.enabled_by))
+              errs.push(tag+": enabled_by ссылается на несуществующий сигнал «"+e.enabled_by+"»");
+          }
         });
       });
       if(C.ct==="ver"){
@@ -565,6 +599,11 @@ function fieldInput(dev,ct,vid,sec,i,e,f,type){
   else if(type==="sel_dc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(sec==="binary_sensors"?BDCS:DCS,val)+"</select>";
   else if(type==="sel_bdc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(BUTTON_DCS,val)+"</select>";
   else if(type==="sel_sc")ctl='<select '+ds+' oninput="updField(this)" data-scope="ent">'+selOpt(sec==="sensors"?SENS_SC:SCS,val)+"</select>";
+  else if(type==="chk")ctl='<input type="checkbox" '+(val?"checked":"")+' '+ds+' oninput="updField(this)" data-scope="ent" data-t="chk">';
+  else if(type==="btn_options") {
+    const count = Array.isArray(val) ? val.length : 0;
+    ctl = '<button type="button" onclick="openOptions(\''+dev+'\',\''+ct+'\',\''+(vid||"")+'\',\''+sec+'\','+i+')">Редактировать ('+count+')</button>';
+  }
   else if(type==="num")ctl='<input type="number" step="any" style="width:70px" value="'+esc(val)+'" '+ds+' oninput="updField(this)" data-scope="ent">';
   else ctl='<input type="text" list="sigs_all" value="'+esc(val)+'" style="width:130px" '+ds+' oninput="updField(this)" data-scope="ent">';
   return '<span class="fwrap"><span class="fl">'+f[1]+"</span>"+ctl+"</span>";}
@@ -621,7 +660,7 @@ function render(){
   const host=$("devices");if(!manifest){host.innerHTML='<div class="hint">Загрузите файл, вставьте JSON или нажмите «Шаблон v2.1».</div>';revalidate();return;}
   const sigs=new Set();
   Object.keys(manifest).forEach(k=>{
-    if(k==="_meta"||k==="_integration")return;
+    if(k==="_meta"||k==="_integration"||k==="_modules")return;
     const dv=manifest[k]||{};
     const objs=[dv.base||{}].concat(Object.keys(dv.versions||{}).map(vk=>dv.versions[vk]||{}));
     objs.forEach(obj=>SECTIONS.forEach(sec=>(obj[sec]||[]).forEach(en=>{if(en&&en.signal)sigs.add(en.signal);})));
@@ -630,7 +669,7 @@ function render(){
   let h=dl;
   h+='<div style="margin-bottom:10px">🔍 <input type="text" id="filter" placeholder="Фильтр по сигналу/имени…" oninput="applyFilter()"></div>';
   Object.keys(manifest).forEach(k=>{
-    if(k==="_meta"||k==="_integration")return;
+    if(k==="_meta"||k==="_integration"||k==="_modules")return;
     const dev=manifest[k]||{};
     const open=!!openDevs[k];
     h+='<div class="card" data-card="dev" data-key="'+k+'"><div class="dev-head'+(open?" open":"")+'" onclick="toggleDev(\''+k+'\')">'
@@ -661,6 +700,12 @@ function render(){
     }
     h+="</div>";
   });
+  // _modules редактор
+  h+='<div class="card"><div class="sec-head open" style="cursor:default"><b>_modules (карта модулей)</b></div><div class="sec-body">'
+    +'<div class="hint">Соответствие кода модуля (m) и модели. Используется для виртуальных устройств (например, 112 → sensor_rf).</div>'
+    +'<div id="modulesEditor"></div>'
+    +'<button onclick="addModule()">+ Добавить модуль</button></div></div>';
+  // _meta / _integration
   h+='<div class="card"><div class="sec-head open" style="cursor:default"><b>_meta / _integration</b></div><div class="sec-body">';
   const m=manifest._meta||{};
   ["manifest_version","created","integration_version"].forEach(fk=>{
@@ -670,7 +715,53 @@ function render(){
     +'<textarea id="intgArea" style="width:100%;height:110px;font:12px/1.4 ui-monospace,monospace" data-scope="intg" oninput="updField(this)">'
     +esc(typeof manifest._integration==="string"?manifest._integration:JSON.stringify(manifest._integration||{},null,2))+"</textarea></div>";
   h+="</div></div>";
-  host.innerHTML=h;revalidate();}
+  host.innerHTML=h;
+  renderModules();
+  revalidate();
+}
+
+function renderModules(){
+  const host=$("modulesEditor");
+  if(!host)return;
+  const mods=manifest._modules||{};
+  let h="";
+  Object.keys(mods).forEach(code=>{
+    h+='<div class="opt-row">'
+      +'<input type="text" value="'+esc(code)+'" placeholder="код" style="width:80px" onchange="renameModule(\''+esc(code)+'\',this.value)">'
+      +'<input type="text" value="'+esc(mods[code])+'" placeholder="модель" style="flex:1" onchange="setModule(\''+esc(code)+'\',this.value)">'
+      +'<button onclick="delModule(\''+esc(code)+'\')">✕</button></div>';
+  });
+  if(!h)h='<div class="hint">Нет модулей</div>';
+  host.innerHTML=h;
+}
+function addModule(){
+  if(!manifest._modules)manifest._modules={};
+  let code="100";let i=1;
+  while(manifest._modules[code])code=String(100+(++i));
+  snapshot();
+  manifest._modules[code]="";
+  saveDraft();renderModules();
+}
+function renameModule(oldCode,newCode){
+  if(!newCode||oldCode===newCode)return;
+  if(!manifest._modules)return;
+  if(manifest._modules[newCode]){toast("Код уже существует");return;}
+  snapshot();
+  manifest._modules[newCode]=manifest._modules[oldCode];
+  delete manifest._modules[oldCode];
+  saveDraft();renderModules();
+}
+function setModule(code,model){
+  if(!manifest._modules)return;
+  manifest._modules[code]=model;
+  saveDraft();
+}
+function delModule(code){
+  if(!manifest._modules)return;
+  snapshot();
+  delete manifest._modules[code];
+  saveDraft();renderModules();
+}
 
 function applyFilter(){const q=$("filter").value.trim().toLowerCase();
   document.querySelectorAll('[data-card="row"]').forEach(r=>{r.style.display=!q||r.textContent.toLowerCase().includes(q)?"":"none";});
@@ -696,6 +787,60 @@ function download(){if(!manifest){toast("Нечего скачивать");retur
   },2000);
   toast("Файл скачан");}
 
+/* ---------- options модалка ---------- */
+function openOptions(dev,ct,vid,sec,i){
+  const d=manifest[dev];
+  if(!d)return;
+  const c=contObj(d,ct,vid);
+  const arr=c[sec];
+  if(!arr||!arr[i])return;
+  const ent=arr[i];
+  optionsEditState={dev,ct,vid,sec,i,arr:Array.isArray(ent.options)?JSON.parse(JSON.stringify(ent.options)):[]};
+  renderOptionsList();
+  $("optionsModal").classList.add("show");
+}
+function closeOptions(){$("optionsModal").classList.remove("show");optionsEditState=null;}
+function renderOptionsList(){
+  if(!optionsEditState)return;
+  const list=optionsEditState.arr;
+  const host=$("optionsList");
+  let h="";
+  list.forEach((opt,j)=>{
+    h+='<div class="opt-row">'
+      +'<input type="number" value="'+(opt.value!==undefined?esc(opt.value):"")+'" placeholder="код" style="width:80px" onchange="setOptionField('+j+',\'value\',this.value)">'
+      +'<input type="text" value="'+(opt.label!==undefined?esc(opt.label):"")+'" placeholder="название" style="flex:1" onchange="setOptionField('+j+',\'label\',this.value)">'
+      +'<button onclick="delOptionRow('+j+')">✕</button>'
+      +'</div>';
+  });
+  if(!h)h='<div class="hint">Список пуст</div>';
+  host.innerHTML=h;
+}
+function addOptionRow(){
+  if(!optionsEditState)return;
+  optionsEditState.arr.push({value:0,label:""});
+  renderOptionsList();
+}
+function delOptionRow(j){
+  if(!optionsEditState)return;
+  optionsEditState.arr.splice(j,1);
+  renderOptionsList();
+}
+function setOptionField(j,field,val){
+  if(!optionsEditState||!optionsEditState.arr[j])return;
+  if(field==="value")optionsEditState.arr[j].value = val===""?"":Number(val);
+  else optionsEditState.arr[j].label = val;
+}
+function saveOptions(){
+  if(!optionsEditState)return;
+  const {dev,ct,vid,sec,i,arr}=optionsEditState;
+  const d=manifest[dev];if(!d)return;
+  const c=contObj(d,ct,vid);
+  const list=c[sec];if(!list||!list[i])return;
+  snapshot();
+  list[i].options=arr.map(o=>({value:o.value,label:o.label}));
+  saveDraft();render();closeOptions();
+  toast("Список options сохранён");
+}
 
 /* ---------- импорт сущностей из ответа устройства ---------- */
 let importState=null;
@@ -704,15 +849,15 @@ const IMPORT_RULES=[
  {re:/-inv$/,sec:"switches",cat:"config"},
  {re:/-en$/,sec:"switches",cat:"config"},
  {re:/^(lamp_|light|lg-)/,sec:"lights",cat:"main"},
- {re:/^term$/,sec:"sensors",cat:"main",dc:"TEMPERATURE",unit:"°C",sc:"MEASUREMENT"},
- {re:/^hum$/,sec:"sensors",cat:"main",dc:"HUMIDITY",unit:"%",sc:"MEASUREMENT"},
- {re:/^lux$/,sec:"sensors",cat:"main",dc:"ILLUMINANCE",unit:"lx",sc:"MEASUREMENT"},
+ {re:/^term$/,sec:"sensors",cat:"main",dc:"TEMPERATURE",unit:"°C",sc:"MEASUREMENT",cloud:true},
+ {re:/^hum$/,sec:"sensors",cat:"main",dc:"HUMIDITY",unit:"%",sc:"MEASUREMENT",cloud:true},
+ {re:/^lux$/,sec:"sensors",cat:"main",dc:"ILLUMINANCE",unit:"lx",sc:"MEASUREMENT",cloud:true},
  {re:/^rssi$/,sec:"sensors",cat:"diagnostic",dc:"SIGNAL_STRENGTH",unit:"dBm",sc:"MEASUREMENT"},
  {re:/^(pir|in[12])$/,sec:"binary_sensors",cat:"main"},
  {re:/^(led-bright|pir-sen|max-lg-|reg-dmx-|max-pls|min-pls|set-aff|tps)/,sec:"numbers",cat:"config"},
  {re:/^(ver|ip|ble-name|ble-mac|wmesh_id|pan_id|udpp)$/,sec:"unclear",reason:"Идентификатор/служебное поле."}
 ];
-function enumToOptions(s){return String(s||"").split("/").map(function(x){return x.trim();}).filter(Boolean).join(", ");}
+function enumToOptions(s){return String(s||"").split("/").map(function(x){return x.trim();}).filter(Boolean).map(function(x){const p=x.split("-");if(p.length>1)return{value:p[0],label:p[1]};return{value:x,label:x};});}
 
 function classifyKey(k,v,chSet,rw,devSig){
   const e=SIGNALS[k];
@@ -722,24 +867,24 @@ function classifyKey(k,v,chSet,rw,devSig){
     const miss=(devSig&&!devSig.hasOwnProperty(k))?" Нет в списке сигналов модели.":"";
     if(c==="sw"||c==="out"||c==="hw"){
       if(c==="out"){
-        return{sec:"switches",cat:"main",reason:"Словарь: "+d+" (канал управления → переключатель)."+miss};
+        return{sec:"switches",cat:"main",reason:"Словарь: "+d+" (канал управления → переключатель)."+miss,cloud:true};
       }
-      if(rw===true)return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (чтение/запись → переключатель)."+miss};
+      if(rw===true)return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (чтение/запись → переключатель)."+miss,cloud:true};
       if(rw===false)return{sec:"binary_sensors",cat:"main",reason:"Словарь: "+d+" (только чтение → бинарный сенсор)."+miss};
-      return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (r/rw не определены, по умолчанию переключатель)."};
+      return{sec:"switches",cat:"config",reason:"Словарь: "+d+" (r/rw не определены, по умолчанию переключатель).",cloud:true};
     }
     if(c==="btn")return{sec:"buttons",cat:"main",reason:"Словарь: "+d+" (команда → кнопка)."+miss};
     if(c==="num"){
-      if(rw===false)return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+" (только чтение → сенсор)."+vals+miss};
-      return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+(rw!==true?" (r/rw не подтверждены).":", настройка.")+vals+miss};
+      if(rw===false)return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+" (только чтение → сенсор)."+vals+miss,cloud:true};
+      return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+(rw!==true?" (r/rw не подтверждены).":", настройка.")+vals+miss,cloud:true};
     }
     if(c==="enum"){
       if(rw===false)return{sec:"unclear",reason:"Словарь: "+d+" — перечисление только для чтения; выберите секцию вручную."+vals+miss};
-      return{sec:"selects",cat:"config",options:enumToOptions(e[2]),reason:"Словарь: "+d+(rw!==true?" (перечисление → select; r/rw не подтверждены).":" (перечисление → select).")+vals+miss};
+      return{sec:"selects",cat:"config",options:enumToOptions(e[2]),reason:"Словарь: "+d+(rw!==true?" (перечисление → select; r/rw не подтверждены).":" (перечисление → select).")+vals+miss,cloud:true};
     }
     if(c==="sens"){
-      if(rw===true)return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+" (чтение/запись → число)."+miss};
-      return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+"."+miss};
+      if(rw===true)return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+" (чтение/запись → число)."+miss,cloud:true};
+      return{sec:"sensors",cat:"main",dc:dc,unit:u,sc:dc?"MEASUREMENT":"",reason:"Словарь: "+d+"."+miss,cloud:true};
     }
     if(c==="diag"){
       if(rw===true)return{sec:"numbers",cat:"config",unit:u,reason:"Словарь: "+d+" (чтение/запись → число)."+miss};
@@ -750,7 +895,7 @@ function classifyKey(k,v,chSet,rw,devSig){
     if(c==="serv")return{sec:"unclear",reason:"Словарь: "+d+" — служебное поле."+miss};
   }
   for(let i=0;i<IMPORT_RULES.length;i++){const r=IMPORT_RULES[i];if(r.re.test(k))return r;}
-  if(chSet&&chSet.has(k))return{sec:"lights",cat:"main"};
+  if(chSet&&chSet.has(k))return{sec:"lights",cat:"main",cloud:true};
   if(typeof v==="number"){
     if(Math.abs(v)>1e9)return{sec:"unclear",reason:"Похоже на метку времени."};
     if(v===0||v===1)return{sec:"unclear",reason:"Флаг 0/1 — назначение не подтверждено."};
@@ -878,7 +1023,7 @@ function parseImport(){
     const v=d[k];
     if(v===null||typeof v==="object")return;
     const r=classifyKey(k,v,chSet,rwMap,devSig);
-    rows.push({key:k,val:String(v).slice(0,20),sec:r.sec,cat:r.cat||"",dc:r.dc||"",unit:r.unit||"",sc:r.sc||"",options:r.options||"",reason:r.reason||"",include:true});
+    rows.push({key:k,val:String(v).slice(0,20),sec:r.sec,cat:r.cat||"",dc:r.dc||"",unit:r.unit||"",sc:r.sc||"",options:r.options||[],reason:r.reason||"",cloud:r.cloud||false,include:true});
   });
   if(!rows.length){toast("В data нет плоских значений");return;}
   importState={rows:rows,devName:devName,model:guess!==null?DEVICES[guess][1]:"",
@@ -889,7 +1034,7 @@ function parseImport(){
   const sel=$("importDev");
   const opts=[];
   if(devName)opts.push('<option value="__new__">новое: '+esc(devName)+"</option>");
-  if(manifest)Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration")opts.push('<option value="'+esc(k)+'">'+esc(k)+"</option>");});
+  if(manifest)Object.keys(manifest).forEach(k=>{if(k!=="_meta"&&k!=="_integration"&&k!=="_modules")opts.push('<option value="'+esc(k)+'">'+esc(k)+"</option>");});
   sel.innerHTML=opts.join("");
   $("importCtl").style.display="";
   $("importApplyBtn").style.display="";
@@ -897,7 +1042,7 @@ function parseImport(){
 }
 function renderImportPrev(){
   const rows=importState.rows;
-  let h='<table><tr><th></th><th>ключ</th><th>значение</th><th>секция</th><th>категория</th><th>примечание</th></tr>';
+  let h='<table><tr><th></th><th>ключ</th><th>значение</th><th>секция</th><th>категория</th><th>облако</th><th>примечание</th></tr>';
   rows.forEach((r,i)=>{
     const cats=r.sec==="unclear"?[""]:(ALLOWED_CAT[r.sec]||[]);
     if(cats.indexOf(r.cat)<0)r.cat=cats[0];
@@ -907,6 +1052,7 @@ function renderImportPrev(){
       +"<td><b>"+esc(r.key)+"</b></td><td>"+esc(r.val)+"</td>"
       +'<td><select onchange="impSet(this,'+i+',\'sec\')">'+secOpts+"</select></td>"
       +'<td><select onchange="impSet(this,'+i+',\'cat\')">'+catOpts+"</select></td>"
+      +'<td><input type="checkbox" '+(r.cloud?"checked":"")+' onchange="importState.rows['+i+'].cloud=this.checked"></td>'
       +'<td class="mut">'+esc(r.reason||"")+"</td></tr>";
   });
   h+="</table>";
@@ -917,7 +1063,7 @@ function impChk(el,i){if(importState)importState.rows[i].include=el.checked;}
 function impSet(el,i,f){
   const r=importState.rows[i];
   if(f==="sec"){r.sec=el.value;r.cat=r.sec==="unclear"?"":(ALLOWED_CAT[r.sec]||[])[0];r.dc="";r.unit="";r.sc="";
-    r.options=(r.sec==="selects"&&SIGNALS[r.key]&&SIGNALS[r.key][1]==="enum")?enumToOptions(SIGNALS[r.key][2]):"";}
+    r.options=(r.sec==="selects"&&SIGNALS[r.key]&&SIGNALS[r.key][1]==="enum")?enumToOptions(SIGNALS[r.key][2]):[];}
   else r.cat=el.value;
   renderImportPrev();
 }
@@ -928,8 +1074,9 @@ function importEntity(r){
   if(r.dc&&(r.sec==="sensors"||r.sec==="meters"||r.sec==="binary_sensors"))e.device_class=r.dc;
   if(r.unit)e.unit=r.unit;
   if(r.sc)e.state_class=r.sc;
+  if(r.cloud)e.cloud=true;
   if(r.sec==="selects"){
-    if(r.options)e.options=r.options;
+    if(Array.isArray(r.options)&&r.options.length)e.options=r.options;
     else{const s=SIGNALS[r.key];if(s&&s[1]==="enum"&&s[2])e.options=enumToOptions(s[2]);}
   }
   return e;

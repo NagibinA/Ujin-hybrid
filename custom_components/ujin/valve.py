@@ -65,20 +65,16 @@ async def async_setup_entry(
 
 
 class UjinManifestValve(UjinEntity, ValveEntity):
-    """Valve из манифеста.
-    
-    Если в манифесте указан alarm_key (например, "alarm" для zld-m1),
-    при открытии сначала снимаем тревогу.
-    """
-
     _attr_reports_position = False
     _attr_supported_features = ValveEntityFeature.OPEN | ValveEntityFeature.CLOSE
 
     def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = spec.signal
+        self._inv_key = spec.inverted_by
         self._alarm_key = spec.alarm_key
         self._attr_unique_id = spec.unique_id
+        self._is_cloud = spec.cloud
         
         if spec.name:
             self._attr_name = spec.name
@@ -91,19 +87,31 @@ class UjinManifestValve(UjinEntity, ValveEntity):
             self._attr_icon = spec.icon
 
     @property
+    def _is_inverted(self) -> bool:
+        if not self._inv_key:
+            return False
+        inv = self._signals.get(self._inv_key)
+        return value_is_on(inv) if inv is not None else False
+
+    @property
     def is_closed(self) -> bool | None:
         val = self._signals.get(self._signal)
         if val is None:
             return None
-        # Для zld-m1 значение 1 = кран закрыт, 0 = открыт.
-        return value_is_on(val)
+        closed = value_is_on(val)
+        if self._is_inverted:
+            closed = not closed
+        return closed
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        if not self._alarm_key:
-            return {}
-        alarm = self._signals.get(self._alarm_key)
-        return {"alarm": value_is_on(alarm) if alarm is not None else False}
+        attrs = {}
+        if self._alarm_key:
+            alarm = self._signals.get(self._alarm_key)
+            attrs["alarm"] = value_is_on(alarm) if alarm is not None else False
+        if self._inv_key:
+            attrs["inverted"] = self._is_inverted
+        return attrs
 
     async def async_open_valve(self) -> None:
         if self._alarm_key and value_is_on(self._signals.get(self._alarm_key, 0)):
@@ -115,13 +123,13 @@ class UjinManifestValve(UjinEntity, ValveEntity):
                 self.hass, self._entry_id, self._serial, {self._alarm_key: 0}
             )
             return
-        # Открыть кран — шлем 0
+        value = 1 if self._is_inverted else 0
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {self._signal: 0}
+            self.hass, self._entry_id, self._serial, {self._signal: value}
         )
 
     async def async_close_valve(self) -> None:
-        # Закрыть кран — шлем 1
+        value = 0 if self._is_inverted else 1
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {self._signal: 1}
+            self.hass, self._entry_id, self._serial, {self._signal: value}
         )

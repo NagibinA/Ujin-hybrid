@@ -1,7 +1,4 @@
-"""The Ujin Smart Home integration: local UDP + cloud, merged.
-
-ВРЕМЕННАЯ СБОРКА: только dinrelay_m4.
-"""
+"""The Ujin Smart Home integration: local UDP + cloud, merged."""
 from __future__ import annotations
 
 import asyncio
@@ -39,7 +36,7 @@ from .manifest_entities import (
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.5.0-dinrelay (2026-12-04)"
+INTEGRATION_BUILD = "4.6.0-hybrid (2026-12-06)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 
@@ -59,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             api_client._token = token
         try:
             await api_client._get_apartments()
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Failed to refresh Ujin objects: %s", err)
 
     data = hass.data[DOMAIN][entry.entry_id] = {
@@ -122,7 +119,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def _local_transport(serial: int) -> str:
         device = hub.devices.get(serial)
         if device is None or not device.available:
-            return "cloud"
+            if api_client is not None:
+                return "cloud"
+            return "local"
         return "local"
 
     def _signals_from_entries(entries: list[dict[str, Any]]) -> list[tuple[str, Any]]:
@@ -217,7 +216,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             except TokenExpiredError:
                 entry.async_start_reauth(hass)
                 raise UpdateFailed("Ujin token expired; reauthentication requested") from None
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 raise UpdateFailed(f"Error communicating with Ujin API: {err}") from err
 
             data["all_known_devices"] = [
@@ -318,6 +317,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _desired_device_name(dev: dict[str, Any], serial: int) -> str:
+    """Имя для НОВОГО устройства: манифест → облако → UJIN."""
     manifest_name = manifest_device_name(dev.get("_model"))
     cloud_name = (dev.get("name") or "").strip()
     if cloud_name == f"UJIN {serial}" or not cloud_name:
@@ -329,6 +329,12 @@ def _desired_device_name(dev: dict[str, Any], serial: int) -> str:
 def _sync_registry(
     hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[str, Any]]
 ) -> None:
+    """Создаёт/обновляет устройства в реестре HA.
+
+    Имя задаётся ТОЛЬКО при первом создании или если оно есть в custom_names.
+    Дальше интеграция имя не перезаписывает. Обновить из облака — вручную
+    через options flow «Обновить имена из облака».
+    """
     area_reg = ar.async_get(hass)
     dev_reg = dr.async_get(hass)
 
@@ -460,6 +466,7 @@ async def async_remove_config_entry_device(
     if device_name is None:
         device_name = device_entry.name_by_user or device_entry.name
 
+    # Пытаемся взять манифестное имя, чтобы оно было везде одинаковым
     manifest_name = manifest_device_name(device_entry.model)
     if manifest_name:
         device_name = manifest_name

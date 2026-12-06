@@ -27,6 +27,8 @@ class UjinEntity(CoordinatorEntity):
         self._serial = int(dev["id"])
         self._dev_id = str(dev["id"])
         self._attr_unique_id = f"ujin_{self._dev_id}"
+        # По умолчанию считаем, что сигнал приходит из облака (если не переопределено)
+        self._is_cloud = True
 
     @property
     def _signals(self) -> dict[str, Any]:
@@ -41,6 +43,10 @@ class UjinEntity(CoordinatorEntity):
         device = self._hub.devices.get(self._serial) if self._hub else None
         if self._transport == "local":
             return device.available if device is not None else False
+        # Транспорт cloud
+        if not self._is_cloud:
+            # Сигнал не приходит из облака, и локально недоступен -> недоступно
+            return False
         return bool(self._dev.get("_is_online", True))
 
     @property

@@ -129,6 +129,7 @@ class UjinSensor(UjinEntity, SensorEntity):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal_key = spec.signal
         self._attr_unique_id = spec.unique_id
+        self._is_cloud = spec.cloud
         if spec.name:
             self._attr_name = spec.name
         elif spec.translation_key:
@@ -153,6 +154,7 @@ class UjinMeterSensor(UjinEntity, SensorEntity):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal_key = spec.signal
         self._attr_unique_id = spec.unique_id
+        self._is_cloud = spec.cloud
         if spec.name:
             self._attr_name = spec.name
         elif spec.translation_key:

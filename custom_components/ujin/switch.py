@@ -54,6 +54,7 @@ async def async_setup_entry(
                     translation_key=spec.translation_key if not spec.name else None,
                     category=category,
                     icon=spec.icon,
+                    cloud=spec.cloud,
                 )
                 entities[spec.unique_id] = ent
                 new_entities.append(ent)
@@ -73,10 +74,11 @@ async def async_setup_entry(
 class UjinSwitch(UjinEntity, SwitchEntity):
     def __init__(self, coordinator, dev, hub, entry_id, signal, unique_id=None,
                  channel_name=None, name=None, translation_key=None,
-                 category=None, icon=None):
+                 category=None, icon=None, cloud=True):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = signal
         self._attr_unique_id = unique_id or f"{self._dev_id}_{signal.replace('-', '_')}"
+        self._is_cloud = cloud
         if name:
             self._attr_name = name
         elif channel_name:

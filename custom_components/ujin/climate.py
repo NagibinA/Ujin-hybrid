@@ -1,6 +1,7 @@
-"""Climate entities for UJIN thermostats (local and cloud)."""
+"""Climate platform for UJIN thermostats (manifest climate)."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -17,39 +18,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import async_send_device_changes
-from .const import (
-    AIR_TEMPERATURE_KEY,
-    DEFAULT_TARGET_TEMPERATURE_KEY,
-    DOMAIN,
-    FLOOR_TEMPERATURE_KEY,
-    HEAT_RELAY_KEYS,
-    RELE_T_KEY,
-    SIGNAL_DEVICE_ADDED,
-    TARGET_MAX_KEYS,
-    TARGET_MIN_KEYS,
-    TARGET_TEMPERATURE_KEYS,
-    TREG_ERR_KEY,
-    THERMOSTAT_MODEL_MARKERS,
-    TREG_TYPE_KEY,
-    WRITABLE_TARGET_TEMPERATURE_KEYS,
-)
+from .const import DOMAIN, SIGNAL_DEVICE_ADDED
 from .entity import UjinEntity
+from .manifest_entities import is_known_model, manifest_specs
 from .protocol import value_is_on, whole_degree
+
+_LOGGER = logging.getLogger(__name__)
 
 PRESET_AIR = "air"
 PRESET_FLOOR = "floor"
-
-
-def _is_thermostat(model: str) -> bool:
-    lower = (model or "").lower()
-    return any(marker in lower for marker in THERMOSTAT_MODEL_MARKERS)
-
-
-def _has_thermostat_signals(signals: dict[str, Any]) -> bool:
-    keys = {key.lower() for key in signals}
-    has_target = bool(keys & set(TARGET_TEMPERATURE_KEYS))
-    has_regulator = bool(keys & {TREG_TYPE_KEY, TREG_ERR_KEY, RELE_T_KEY})
-    return has_target and has_regulator
 
 
 def _as_float(value: Any) -> float | None:
@@ -57,18 +34,9 @@ def _as_float(value: Any) -> float | None:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number == number and number not in (float("inf"), float("-inf")) else None
-
-
-def _find_key(signals: dict[str, Any], keys: tuple[str, ...]) -> str | None:
-    for key in keys:
-        if key in signals:
-            return key
-    normalized = {str(k).lower(): k for k in signals}
-    for key in keys:
-        if key in normalized:
-            return normalized[key]
-    return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number
 
 
 def _as_int(value: Any) -> int | None:
@@ -76,30 +44,6 @@ def _as_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
-
-
-def _treg_type(signals: dict[str, Any]) -> int | None:
-    return _as_int(signals.get(TREG_TYPE_KEY))
-
-
-def _target_bounds(signals: dict[str, Any]) -> tuple[float | None, float | None]:
-    tmn = _as_float(signals.get(TARGET_MIN_KEYS[0])) if TARGET_MIN_KEYS[0] in signals else None
-    tmx = _as_float(signals.get(TARGET_MAX_KEYS[0])) if TARGET_MAX_KEYS[0] in signals else None
-    return tmn, tmx
-
-
-async def async_set_setpoint(
-    hass: HomeAssistant, entry_id: str, dev: dict[str, Any], temperature: Any
-) -> None:
-    signals = dev.get("signals", {})
-    signal_name = _find_key(signals, WRITABLE_TARGET_TEMPERATURE_KEYS)
-    if signal_name is None:
-        signal_name = DEFAULT_TARGET_TEMPERATURE_KEY
-    tmn, tmx = _target_bounds(signals)
-    target = whole_degree(temperature, tmn, tmx)
-    if target is None:
-        raise HomeAssistantError(f"Invalid target temperature: {temperature!r}")
-    await async_send_device_changes(hass, entry_id, int(dev["id"]), {signal_name: target})
 
 
 async def async_setup_entry(
@@ -121,17 +65,16 @@ async def async_setup_entry(
     async def _async_add_device_entities() -> None:
         new_entities = []
         for dev in coordinator.data or []:
-            unique_id = f"{dev['id']}_climate"
-            if unique_id in entities:
+            if not is_known_model(dev.get("_model")):
                 continue
-            model = dev.get("_model") or ""
-            if is_dimmer_shim(model):
-                continue
-            if not (_is_thermostat(model) or _has_thermostat_signals(dev.get("signals", {}))):
-                continue
-            ent = UjinThermostat(coordinator, dev, hub, entry.entry_id)
-            entities[unique_id] = ent
-            new_entities.append(ent)
+
+            for spec in manifest_specs(dev, "climate"):
+                if spec.unique_id in entities:
+                    continue
+                ent = UjinThermostat(coordinator, dev, hub, entry.entry_id, spec)
+                entities[spec.unique_id] = ent
+                new_entities.append(ent)
+
         if new_entities:
             async_add_entities(new_entities)
 
@@ -144,19 +87,6 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
 
 
-class _ModelShim:
-    def __init__(self, model: str) -> None:
-        self.model = model
-
-
-def is_dimmer_shim(model: str) -> bool:
-    from .helpers import is_dimmer
-    try:
-        return bool(is_dimmer(_ModelShim(model)))
-    except Exception:  # noqa: BLE001
-        return False
-
-
 class UjinThermostat(UjinEntity, ClimateEntity):
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
     _attr_preset_modes = [PRESET_AIR, PRESET_FLOOR]
@@ -166,72 +96,87 @@ class UjinThermostat(UjinEntity, ClimateEntity):
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 1
     _attr_name = None
-    entity_kind = "climate"
+
+    def __init__(self, coordinator, dev, hub, entry_id, spec):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._signal = spec.signal
+        self._attr_unique_id = spec.unique_id
+        self._is_cloud = spec.cloud
+        if spec.name:
+            self._attr_name = spec.name
+        elif spec.translation_key:
+            self._attr_translation_key = spec.translation_key
+
+    def _treg_type(self) -> int | None:
+        return _as_int(self._signals.get("treg-type"))
+
+    def _target_bounds(self) -> tuple[float | None, float | None]:
+        tmn = _as_float(self._signals.get("tmn2"))
+        tmx = _as_float(self._signals.get("tmxs2"))
+        return tmn, tmx
 
     @property
     def min_temp(self) -> float:
-        tmn, _ = _target_bounds(self._signals)
+        tmn, _ = self._target_bounds()
         return tmn if tmn is not None else 9.0
 
     @property
     def max_temp(self) -> float:
-        _, tmx = _target_bounds(self._signals)
+        _, tmx = self._target_bounds()
         return tmx if tmx is not None else 50.0
 
     @property
     def hvac_mode(self) -> HVACMode:
-        return HVACMode.OFF if _treg_type(self._signals) == 0 else HVACMode.HEAT
+        return HVACMode.OFF if self._treg_type() == 0 else HVACMode.HEAT
 
     @property
     def preset_mode(self) -> str | None:
-        return {1: PRESET_AIR, 2: PRESET_FLOOR}.get(_treg_type(self._signals))
+        return {1: PRESET_AIR, 2: PRESET_FLOOR}.get(self._treg_type())
 
     @property
     def native_current_temperature(self) -> float | None:
-        mode = _treg_type(self._signals)
+        mode = self._treg_type()
         if mode == 2:
-            return _as_float(self._signals.get(FLOOR_TEMPERATURE_KEY))
+            return _as_float(self._signals.get("term-sex"))
         if mode == 1:
-            return _as_float(self._signals.get(AIR_TEMPERATURE_KEY))
+            return _as_float(self._signals.get("term"))
         return None
 
     @property
     def native_target_temperature(self) -> float | None:
-        key = _find_key(self._signals, TARGET_TEMPERATURE_KEYS)
-        return _as_float(self._signals.get(key)) if key else None
+        return _as_float(self._signals.get(self._signal))
 
     @property
     def hvac_action(self) -> HVACAction | None:
         if self.hvac_mode == HVACMode.OFF:
             return HVACAction.OFF
-        relay = self._signals.get(RELE_T_KEY)
+        relay = self._signals.get("rele-t")
         if relay is not None:
             return HVACAction.HEATING if value_is_on(relay) else HVACAction.IDLE
-        relay_key = _find_key(self._signals, HEAT_RELAY_KEYS)
-        if relay_key is not None:
-            return (
-                HVACAction.HEATING
-                if value_is_on(self._signals.get(relay_key))
-                else HVACAction.IDLE
-            )
         return None
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
-        await async_set_setpoint(self.hass, self._entry_id, self._dev, temperature)
+        tmn, tmx = self._target_bounds()
+        target = whole_degree(temperature, tmn, tmx)
+        if target is None:
+            raise HomeAssistantError(f"Invalid target temperature: {temperature!r}")
+        await async_send_device_changes(
+            self.hass, self._entry_id, self._serial, {self._signal: target}
+        )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
             await async_send_device_changes(
-                self.hass, self._entry_id, self._serial, {TREG_TYPE_KEY: 0}
+                self.hass, self._entry_id, self._serial, {"treg-type": 0}
             )
             return
-        current = _treg_type(self._signals)
+        current = self._treg_type()
         target = current if current in (1, 2) else 1
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {TREG_TYPE_KEY: target}
+            self.hass, self._entry_id, self._serial, {"treg-type": target}
         )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
@@ -239,5 +184,5 @@ class UjinThermostat(UjinEntity, ClimateEntity):
         if value is None:
             return
         await async_send_device_changes(
-            self.hass, self._entry_id, self._serial, {TREG_TYPE_KEY: value}
+            self.hass, self._entry_id, self._serial, {"treg-type": value}
         )

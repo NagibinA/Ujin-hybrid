@@ -61,28 +61,23 @@ async def async_setup_entry(
 
 
 class UjinManifestNumber(UjinEntity, NumberEntity):
-    """Number из манифеста (min/max/step из описания)."""
-
     def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
         self._signal = spec.signal
         self._attr_unique_id = spec.unique_id
-        
+        self._is_cloud = spec.cloud
         if spec.name:
             self._attr_name = spec.name
         elif spec.translation_key:
             self._attr_translation_key = spec.translation_key
         else:
             self._attr_name = spec.signal
-            
         self._attr_native_min_value = float(spec.min) if spec.min is not None else 0.0
         self._attr_native_max_value = float(spec.max) if spec.max is not None else 100.0
         self._attr_native_step = float(spec.step) if spec.step is not None else 1.0
         self._attr_mode = NumberMode.SLIDER
-        
         if spec.icon:
             self._attr_icon = spec.icon
-            
         if spec.category == "config":
             self._attr_entity_category = EntityCategory.CONFIG
         elif spec.category == "diagnostic":

@@ -93,6 +93,7 @@ class UjinManifestInput(UjinEntity, BinarySensorEntity):
         self._signal_key = spec.signal
         self._inv_key = spec.inverted_by
         self._attr_unique_id = spec.unique_id
+        self._is_cloud = spec.cloud
         if spec.translation_key:
             self._attr_translation_key = spec.translation_key
         if device_class is not None:
