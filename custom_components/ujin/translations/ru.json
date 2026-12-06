@@ -74,7 +74,11 @@
       "board_voltage": { "name": "Напряжение платы" },
       "co2": { "name": "Углекислый газ" },
       "air_pressure": { "name": "Давление" },
-      "air_iaq": { "name": "Качество воздуха" }      
+      "air_iaq": { "name": "Качество воздуха" },
+      "sensor_term": { "name": "Температура воздуха" },
+      "sensor_term_sex": { "name": "Температура пола" },
+      "sensor_brd_term": { "name": "Температура платы" },
+      "regulator_state": { "name": "Состояние регулятора" }      
     },
     "switch": {
       "rele1": { "name": "Реле 1" },
@@ -98,7 +102,10 @@
       "wet_clean": { "name": "Влажная уборка" },
       "startup_sound": { "name": "Звуковой сигнал при старте" },
       "leak_buzzer": { "name": "Зуммер тревоги" },
-      "valve_inversion": { "name": "Инверсия клапана" }
+      "valve_inversion": { "name": "Инверсия клапана" },
+      "term_en": { "name": "Датчик температуры воздуха" },
+      "floor_enabled": { "name": "Датчик температуры пола" },
+      "rele_inv": { "name": "Инверсия реле" }      
     },
     "binary_sensor": {
       "in1": { "name": "Вход 1" },
@@ -107,7 +114,7 @@
       "push_t1": { "name": "Нажатие кнопки 1" },
       "push_t2": { "name": "Нажатие кнопки 2" },
       "leak_alarm": { "name": "Тревога протечки" },
-      "leak_int": { "name": "Датчик протечки" }
+      "leak_int": { "name": "Датчик протечки" }  
     },
     "light": {
       "lamp_a1": { "name": "Канал освещения 1" },
@@ -121,7 +128,8 @@
       "ledstat_off": { "name": "Цвет индикации (выкл)" },
       "switch_type_1": { "name": "Тип выключателя, канал 1" },
       "switch_type_2": { "name": "Тип выключателя, канал 2" },
-      "ring_sense": { "name": "Чувствительность кнопок" }
+      "ring_sense": { "name": "Чувствительность кнопок" },
+      "pir_sensitivity": { "name": "Чувствительность PIR" }      
     },
     "valve": {
       "leak_valve": { "name": "Кран воды" }
