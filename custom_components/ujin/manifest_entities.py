@@ -249,6 +249,9 @@ class ManifestSpec:
     alarm_key: str | None = None
     brightness_max_key: str | None = None
     options: list[dict[str, Any]] | None = None
+    value_map: dict[str, str] | None = None
+    text: bool = False
+    features: dict[str, Any] | None = None  # <--- СЛОВАРЬ
 
 
 def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
@@ -299,6 +302,9 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             alarm_key=desc.get("alarm_key"),
             brightness_max_key=desc.get("brightness_max_key"),
             options=desc.get("options"),
+            value_map=desc.get("value_map"),
+            text=desc.get("text", False),
+            features=desc.get("features"),  # <--- СЛОВАРЬ
         ))
     return out
 

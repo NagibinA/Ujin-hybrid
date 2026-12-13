@@ -38,6 +38,7 @@
     "step": {
       "init": {
         "title": "Ujin settings",
+        "description": "Unknown modules waiting for description: {unknown_count}.",
         "menu_options": {
           "restore_devices": "Restore hidden devices",
           "update_names": "Update names from cloud"
@@ -57,6 +58,12 @@
       }
     }
   },
+  "issues": {
+    "unknown_module": {
+      "title": "Неизвестный модуль UJIN",
+      "description": "На контроллере {controller_model} (sn {controller}) обнаружен модуль sn {sn} с кодом m={m}, которого нет в базе устройств. Сущности для него не создаются. Добавьте описание модели в базу устройств — при следующем Discovery устройство появится автоматически. Последний сырой пакет контроллера (с массивом ext_mod) доступен в редакторе манифеста, а всё, что присылает сам модуль, дописывается в файл ujin_unknown_{sn}.json в папке конфигурации."
+    }
+  },
   "entity": {
     "sensor": {
       "meter_kvh_t1": { "name": "Electricity" },
@@ -72,13 +79,20 @@
       "in1": { "name": "Input 1" },
       "in2": { "name": "Input 2" },
       "board_voltage": { "name": "Board voltage" },
-      "co2": { "name": "CO2" },
+      "co2": { "name": "eCO2" },
+      "tvoc": { "name": "TVOC" },
       "air_pressure": { "name": "Pressure" },
       "air_iaq": { "name": "Air quality" },
       "sensor_term": { "name": "Air temperature" },
       "sensor_term_sex": { "name": "Floor temperature" },
       "sensor_brd_term": { "name": "Board temperature" },
-      "regulator_state": { "name": "Regulator state" }
+      "brd_term": { "name": "Board temperature" },
+      "regulator_state": { "name": "Regulator state" },
+      "power": { "name": "Power" },
+      "current": { "name": "Current" },
+      "pwr_ac_in": { "name": "Input voltage" },
+      "ble_type": { "name": "BLE type" },
+      "lqi": { "name": "Link quality" }
     },
     "switch": {
       "rele1": { "name": "Relay 1" },
@@ -104,7 +118,10 @@
       "leak_buzzer": { "name": "Alarm buzzer" },
       "valve_inversion": { "name": "Valve inversion" },
       "floor_enabled": { "name": "Floor temperature sensor" },
-      "rele_inv": { "name": "Relay inversion" }
+      "rele_inv": { "name": "Relay inversion" },
+      "mic_enabled": { "name": "Microphone" },
+      "led_adaptive": { "name": "Adaptive backlight" },
+      "en_arm": { "name": "Arming" }
     },
     "binary_sensor": {
       "in1": { "name": "Input 1" },

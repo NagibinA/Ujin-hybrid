@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
+from aiohttp import web
+
+from homeassistant.components import panel_custom
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL
 from homeassistant.core import HomeAssistant, callback
@@ -36,9 +42,193 @@ from .manifest_entities import (
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.6.0-hybrid (2026-12-06)"
+INTEGRATION_BUILD = "4.7.0-editor (2026-12-07)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
+_MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
+_FRONTEND_DIR = Path(__file__).parent / "frontend"
+_TRANSLATIONS_RU = Path(__file__).parent / "translations" / "ru.json"
+_STRINGS_JSON = Path(__file__).parent / "strings.json"
+
+
+# ---------- HTTP API для манифеста ----------
+
+class UjinManifestView(HomeAssistantView):
+    """GET/POST /api/ujin/manifest — чтение и сохранение манифеста."""
+
+    url = "/api/ujin/manifest"
+    name = "api:ujin:manifest"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            content = await hass.async_add_executor_job(
+                _MANIFEST_PATH.read_text, "utf-8"
+            )
+            return web.json_response(json.loads(content))
+        except FileNotFoundError:
+            return web.json_response({"error": "manifest not found"}, status=404)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to read manifest: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "manifest must be an object"}, status=400)
+        if "_meta" not in data or "_integration" not in data:
+            return web.json_response(
+                {"error": "manifest must contain _meta and _integration"},
+                status=400,
+            )
+
+        old_text = None
+        if _MANIFEST_PATH.exists():
+            try:
+                old_text = await hass.async_add_executor_job(
+                    _MANIFEST_PATH.read_text, "utf-8"
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("UJIN: failed to read old manifest: %s", err)
+
+        new_text = json.dumps(data, indent=2, ensure_ascii=False)
+        if old_text == new_text:
+            return web.json_response({"ok": True, "unchanged": True})
+
+        if old_text is not None:
+            try:
+                bac_path = _MANIFEST_PATH.with_suffix(".json.bac")
+                await hass.async_add_executor_job(bac_path.write_text, old_text, "utf-8")
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("UJIN: failed to create .bac: %s", err)
+
+        try:
+            await hass.async_add_executor_job(
+                _MANIFEST_PATH.write_text, new_text, "utf-8"
+            )
+            _LOGGER.info("UJIN: manifest saved via editor")
+            return web.json_response({"ok": True})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save manifest: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+async def _async_register_manifest_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_manifest_view_registered"):
+        return
+    hass.http.register_view(UjinManifestView())
+    hass.data["ujin_manifest_view_registered"] = True
+    _LOGGER.info("UJIN: manifest API registered at /api/ujin/manifest")
+
+
+# ---------- HTTP API для переводов ----------
+
+class UjinTranslationsView(HomeAssistantView):
+    """GET/POST /api/ujin/translations — чтение и запись переводов."""
+
+    url = "/api/ujin/translations"
+    name = "api:ujin:translations"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        path = _TRANSLATIONS_RU if _TRANSLATIONS_RU.exists() else _STRINGS_JSON
+        if not path.exists():
+            return web.json_response({}, status=404)
+        try:
+            content = await hass.async_add_executor_job(path.read_text, "utf-8")
+            return web.json_response(json.loads(content))
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to read translations %s: %s", path.name, err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "translations must be an object"}, status=400)
+
+        # Сохраняем в ru.json и strings.json (если есть)
+        for path in (_TRANSLATIONS_RU, _STRINGS_JSON):
+            if not path.exists():
+                continue
+            try:
+                old_text = await hass.async_add_executor_job(path.read_text, "utf-8")
+                old_data = json.loads(old_text) if old_text.strip() else {}
+                _deep_update(old_data, data)
+                new_text = json.dumps(old_data, indent=2, ensure_ascii=False)
+                await hass.async_add_executor_job(path.write_text, new_text, "utf-8")
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("UJIN: failed to write %s: %s", path.name, err)
+                return web.json_response({"error": str(err)}, status=500)
+
+        _LOGGER.info("UJIN: translations saved via editor")
+        return web.json_response({"ok": True})
+
+
+def _deep_update(dst: dict, src: dict) -> None:
+    """Рекурсивно обновляет dst значениями из src."""
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            _deep_update(dst[k], v)
+        else:
+            dst[k] = v
+
+
+async def _async_register_translations_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_translations_view_registered"):
+        return
+    hass.http.register_view(UjinTranslationsView())
+    hass.data["ujin_translations_view_registered"] = True
+    _LOGGER.info("UJIN: translations API registered at /api/ujin/translations")
+
+
+# ---------- Панель редактора ----------
+
+async def _async_register_editor_static(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_editor_static_registered"):
+        return
+    if not _FRONTEND_DIR.is_dir():
+        _LOGGER.warning("UJIN: frontend dir not found: %s", _FRONTEND_DIR)
+        return
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(
+            "/ujin_editor_static",
+            str(_FRONTEND_DIR),
+            cache_headers=False,
+        )
+    ])
+    hass.data["ujin_editor_static_registered"] = True
+    _LOGGER.info("UJIN: editor static registered at /ujin_editor_static")
+
+
+async def _async_register_editor_panel(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_editor_panel_registered"):
+        return
+
+    await panel_custom.async_register_panel(
+        hass,
+        webcomponent_name="ujin-editor-panel",
+        frontend_url_path="ujin_editor",
+        sidebar_title="Ujin Editor",
+        sidebar_icon="mdi:pencil-ruler",
+        module_url="/ujin_editor_static/ujin_editor.js",
+        require_admin=True,
+        embed_iframe=False,
+    )
+    hass.data["ujin_editor_panel_registered"] = True
+    _LOGGER.info("UJIN: editor panel registered at /ujin_editor")
+
+
+# ---------- Основная логика интеграции ----------
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
@@ -46,6 +236,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if asyncio.iscoroutine(_log_result):
         await _log_result
     _LOGGER.info("Ujin integration build %s starting", INTEGRATION_BUILD)
+
+    await _async_register_manifest_view(hass)
+    await _async_register_translations_view(hass)
+    await _async_register_editor_static(hass)
+    await _async_register_editor_panel(hass)
 
     is_local_only = entry.data.get("connection_mode") == CONNECTION_MODE_LOCAL
 
@@ -81,7 +276,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     for dev_id, name in _hidden_names.items():
         new_name = name if dev_id in name else f"{name} ({dev_id})"
-        
+
         model = None
         if str(dev_id) in [str(d["id"]) for d in data["all_known_devices"]]:
             for item in data["all_known_devices"]:
@@ -92,10 +287,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             model = hub.devices[int(dev_id)].model
 
         manifest_name = manifest_device_name(model)
-        
+
         if manifest_name and (
-            new_name.startswith(f"UJIN {dev_id}") or 
-            new_name.startswith(f"Ujin {dev_id}") or 
+            new_name.startswith(f"UJIN {dev_id}") or
+            new_name.startswith(f"Ujin {dev_id}") or
             new_name.startswith(f"Устройство {dev_id}")
         ):
             new_name = f"{manifest_name} ({dev_id})"
@@ -329,12 +524,7 @@ def _desired_device_name(dev: dict[str, Any], serial: int) -> str:
 def _sync_registry(
     hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[str, Any]]
 ) -> None:
-    """Создаёт/обновляет устройства в реестре HA.
-
-    Имя задаётся ТОЛЬКО при первом создании или если оно есть в custom_names.
-    Дальше интеграция имя не перезаписывает. Обновить из облака — вручную
-    через options flow «Обновить имена из облака».
-    """
+    """Создаёт/обновляет устройства в реестре HA."""
     area_reg = ar.async_get(hass)
     dev_reg = dr.async_get(hass)
 
@@ -345,13 +535,13 @@ def _sync_registry(
         area = area_reg.async_get_or_create(full)
 
         serial = int(dev["id"])
-        
+
         custom_names = entry.options.get("custom_names", {})
         if str(serial) in custom_names:
             desired_name = custom_names[str(serial)]
         else:
             desired_name = _desired_device_name(dev, serial)
-            
+
         model = dev.get("_model") or ""
         ver = (dev.get("signals") or {}).get("ver")
         sw_version = str(ver) if ver not in (None, "") else None
@@ -466,7 +656,6 @@ async def async_remove_config_entry_device(
     if device_name is None:
         device_name = device_entry.name_by_user or device_entry.name
 
-    # Пытаемся взять манифестное имя, чтобы оно было везде одинаковым
     manifest_name = manifest_device_name(device_entry.model)
     if manifest_name:
         device_name = manifest_name
@@ -478,7 +667,7 @@ async def async_remove_config_entry_device(
         names[str(serial)] = (
             f"{device_name} ({serial})" if device_name else f"Устройство {serial}"
         )
-        
+
         custom_names = dict(config_entry.options.get("custom_names", {}))
         custom_names.pop(str(serial), None)
 

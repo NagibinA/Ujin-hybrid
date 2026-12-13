@@ -252,9 +252,19 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
     """Настройки интеграции: меню действий (возврат устройств / имена из облака)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        unknown_count = 0
+        data = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        if data is not None:
+            hub = data.get("hub")
+            if hub is not None:
+                unknown_count = sum(
+                    len(device.unknown_modules)
+                    for device in hub.devices.values()
+                )
         return self.async_show_menu(
             step_id="init",
             menu_options=["restore_devices", "update_names"],
+            description_placeholders={"unknown_count": str(unknown_count)},
         )
 
     async def async_step_restore_devices(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -307,7 +317,7 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
             data = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
             updated = 0
             custom_names = dict(self.config_entry.options.get("custom_names", {}))
-            
+
             if data:
                 # Собираем все известные облачные имена
                 cloud_names = {
@@ -324,7 +334,7 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
 
             _LOGGER.info("UJIN: обновлено имён из облака: %s", updated)
             return self.async_create_entry(
-                title="", 
+                title="",
                 data={
                     **self.config_entry.options,
                     "custom_names": custom_names

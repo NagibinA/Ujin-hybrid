@@ -142,10 +142,29 @@ class UjinSensor(UjinEntity, SensorEntity):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if spec.icon:
             self._attr_icon = spec.icon
+        self._value_map = spec.value_map
+        self._is_text = spec.text
 
     @property
-    def native_value(self) -> float | None:
-        return _as_float(self._signals.get(self._signal_key))
+    def native_value(self) -> str | float | None:
+        raw_val = self._signals.get(self._signal_key)
+        if raw_val is None:
+            return None
+            
+        # Если это текстовый сенсор, возвращаем строку как есть
+        if self._is_text:
+            return str(raw_val)
+            
+        # Применяем словарь, если он есть
+        if self._value_map:
+            try:
+                int_val = int(raw_val)
+                if str(int_val) in self._value_map:
+                    return self._value_map[str(int_val)]
+            except (ValueError, TypeError):
+                pass
+                
+        return _as_float(raw_val)
 
 
 class UjinMeterSensor(UjinEntity, SensorEntity):
@@ -215,7 +234,7 @@ class UjinDiagnosticsSensor(UjinEntity, SensorEntity):
     _attr_translation_key = "diagnostics"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:information-outline"
-    _attr_entity_registry_enabled_default = False
+    _attr_entity_registry_enabled_default = True
 
     def __init__(self, coordinator, dev, hub, entry_id: str) -> None:
         super().__init__(coordinator, dev, hub, entry_id)

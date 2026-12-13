@@ -1,12 +1,13 @@
 {
   "domain": "ujin",
   "name": "Ujin Hybrid (Local + Cloud)",
-  "codeowners": ["@NagibinA", "@ananyevgv"],
+  "codeowners": ["@NagibinA"],
   "config_flow": true,
   "documentation": "https://github.com/NagibinA/Ujin-hybrid",
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/NagibinA/Ujin-hybrid/issues",
   "requirements": [],
-  "version": "4.4.0"
+  "dependencies": ["http", "frontend", "panel_custom"],
+  "version": "4.7.0"
 }

@@ -4,7 +4,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import json
 import logging
+from pathlib import Path
 import socket
 import time
 from typing import Any
@@ -14,6 +16,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.issue_registry import (
+    IssueSeverity,
+    async_create_issue,
+    async_delete_issue,
+)
 from homeassistant.helpers.storage import Store
 
 from .const import (
@@ -21,6 +28,7 @@ from .const import (
     CURATED_SENSOR_KEYS,
     DEFAULT_PORT,
     DISCOVERY_INTERVAL,
+    DOMAIN,
     HEAT_RELAY_KEYS,
     IR_RAW_KEYS,
     LEAK_KEYS,
@@ -105,6 +113,7 @@ class UjinDevice:
     module_models: dict[int, int] = field(default_factory=dict)
     local_keys: set[str] = field(default_factory=set)
     last_raw: dict[str, Any] = field(default_factory=dict)
+    unknown_modules: dict[int, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def available(self) -> bool:
@@ -114,23 +123,30 @@ class UjinDevice:
 
 
 def _extract_modules(raw: dict[str, Any]) -> list[dict[str, int]]:
-    data = raw.get("data") if isinstance(raw, dict) else None
-    if isinstance(data, list):
-        mods = None
-        for item in data:
-            if isinstance(item, dict) and "ext_mod" in item:
-                mods = item["ext_mod"]
-    else:
-        mods = data.get("ext_mod") if isinstance(data, dict) else None
+    """Извлекает ВСЕ модули из ext_mod (raw["header"]["data"]["ext_mod"])."""
+    if not isinstance(raw, dict):
+        return []
+    header = raw.get("header")
+    data = header.get("data") if isinstance(header, dict) else raw.get("data")
     out: list[dict[str, int]] = []
-    if isinstance(mods, list):
+    items = [data] if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        mods = item.get("ext_mod")
+        if not isinstance(mods, list):
+            continue
         for entry in mods:
-            if not isinstance(entry, dict) or not entry.get("id"):
+            if not isinstance(entry, dict):
                 continue
             try:
-                out.append({"id": int(entry["id"]), "m": int(entry.get("m", 0))})
+                mod_id = int(entry.get("id", 0))
+                mod_m = int(entry.get("m", 0))
             except (TypeError, ValueError):
                 continue
+            if not mod_id or not mod_m:  # нулевая запись — сам родитель
+                continue
+            out.append({"id": mod_id, "m": mod_m})
     return out
 
 
@@ -298,12 +314,19 @@ class UjinHub:
             device.ip_address = addr[0]
             if packet.model and packet.model != "UJIN device":
                 device.model = packet.model
-        
 
-        # Сохраняем сырой пакет ТОЛЬКО если это полный статус (есть csc)
-        # В дельтах csc нет, в полном статусе он всегда присутствует.
-        if "csc" in packet.signals or "csc" in str(packet.raw):
-            device.last_raw = packet.raw
+        # --- Сбор снимка last_raw: всё, что пришло по серийнику ---
+        # ble.* дублируют массив ble, ext_mod.* — дублируют массив ext_mod
+        for k, v in packet.signals.items():
+            if k.startswith("ble.") or k.startswith("ext_mod."):
+                continue
+            device.last_raw[k] = v
+        raw_data = packet.raw.get("header", {}).get("data")
+        if isinstance(raw_data, dict):
+            if isinstance(raw_data.get("ble"), list):
+                device.last_raw["ble"] = raw_data["ble"]
+            if isinstance(raw_data.get("ext_mod"), list):
+                device.last_raw["ext_mod"] = raw_data["ext_mod"]
 
         if packet.token:
             device.token = packet.token
@@ -314,14 +337,6 @@ class UjinHub:
                 pass
 
         self._refresh_bindings(device, packet)
-        if "ext_mod.id" in packet.signals and "ext_mod.m" in packet.signals:
-            try:
-                mod_id = int(packet.signals["ext_mod.id"])
-                mod_type = int(packet.signals["ext_mod.m"])
-                if mod_id:
-                    device.module_models[mod_id] = mod_type
-            except (TypeError, ValueError):
-                pass
 
         device.signals.update(packet.signals)
         device.local_keys.update(packet.signals.keys())
@@ -346,7 +361,7 @@ class UjinHub:
                     self._mirror_to_sensors(
                         device, sn_signals["int-sen"], sn_signals.get("int-evt")
                     )
-                
+
                 if "irraw" in sn_signals:
                     decoded = decode_irraw(sn_signals["irraw"])
                     if decoded:
@@ -362,14 +377,27 @@ class UjinHub:
                                 "raw": decoded.raw,
                             },
                         )
-                
+
                 self._dispatch_updated(device, force=self._wants_instant(sn_signals))
                 continue
             sn_device = self.devices.get(sn)
             if sn_device is None:
                 sn_device = self._create_virtual_sensor(sn, device)
+                if sn_device is None:
+                    # Неизвестный модуль: дописываем телеметрию в файл,
+                    # чтобы редактор базы устройств видел все поля
+                    self._capture_unknown_packet(sn, sn_signals)
+                    continue
             sn_device.signals.update(sn_signals)
             sn_device.local_keys.update(sn_signals.keys())
+
+            # --- Сбор снимка last_raw: всё, что пришло по серийнику модуля ---
+            for k, v in sn_signals.items():
+                if k.startswith("ble."):
+                    continue
+                sn_device.last_raw[k] = v
+            sn_device.last_raw.setdefault("_model", sn_device.model)
+
             sn_device.last_seen = datetime.now(timezone.utc)
             self._dispatch_updated(sn_device, force=self._wants_instant(sn_signals))
             if "int-sen" in sn_signals:
@@ -395,21 +423,67 @@ class UjinHub:
                     )
 
     def _refresh_bindings(self, device: UjinDevice, packet: ParsedPacket) -> None:
+        """Создает или обновляет виртуальные устройства для всех модулей из ext_mod."""
         modules = _extract_modules(packet.raw)
-        if modules:
-            device.module_models = {m["id"]: m["m"] for m in modules}
+        if not modules:
+            return
 
-    def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice:
-        code = controller.module_models.get(sn)
-        model = None
-        
-        if code is not None:
-            model = get_module_model(code)
+        for m in modules:
+            mod_id, mod_m = m["id"], m["m"]
+            model = get_module_model(mod_m)
+
             if not model:
-                model = f"ujin-module-m{code}"
-        else:
-            model = "UJIN sensor"
-            
+                # Кода нет в манифесте — фиксируем находку и просим описать модель
+                self._remember_unknown_module(device, mod_id, mod_m)
+                _LOGGER.debug(
+                    "UJIN: module sn=%s (m=%s) unknown to manifest, skipped",
+                    mod_id, mod_m,
+                )
+                continue
+
+            device.module_models[mod_id] = mod_m
+            self._resolve_unknown_module(device, mod_id)
+
+            existing = self.devices.get(mod_id)
+            if existing is None:
+                self.devices[mod_id] = UjinDevice(
+                    serial=mod_id,
+                    model=model,
+                    ip_address="",
+                    is_virtual=True,
+                )
+                _LOGGER.info(
+                    "UJIN: created virtual sensor sn=%s (m=%s, model=%s) from controller %s",
+                    mod_id, mod_m, model, device.serial,
+                )
+                async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
+            elif existing.is_virtual and (
+                existing.model in (None, "", "UJIN sensor")
+                or str(existing.model).startswith("ujin-module-m")
+            ):
+                existing.model = model
+                _LOGGER.info(
+                    "UJIN: updated model for sn=%s to %s (from ext_mod)",
+                    mod_id, model,
+                )
+                async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
+
+    def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice | None:
+        """Создает виртуальное устройство только по известной модели из module_models."""
+        code = controller.module_models.get(sn)
+        model = get_module_model(code) if code is not None else None
+
+        if not model:
+            # Нет в module_models (Discovery ещё не обработан) или кода нет в манифесте —
+            # устройство не создаём, данные модуля пропускаем до следующего Discovery
+            self._remember_unknown_module(controller, sn, code)
+            _LOGGER.debug(
+                "UJIN: telemetry for unknown module sn=%s (m=%s) skipped, "
+                "waiting for Discovery",
+                sn, code,
+            )
+            return None
+
         sn_device = UjinDevice(serial=sn, model=model, ip_address="", is_virtual=True)
         self.devices[sn] = sn_device
         _LOGGER.info(
@@ -419,6 +493,72 @@ class UjinHub:
         async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, sn)
         return sn_device
 
+    # ---------- Неизвестные модули ----------
+
+    def _remember_unknown_module(
+        self, controller: UjinDevice, sn: int, m: int | None
+    ) -> None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        entry = controller.unknown_modules.get(sn)
+        if entry is None:
+            entry = {"m": m, "first_seen": now_iso, "last_seen": now_iso, "count": 0}
+            controller.unknown_modules[sn] = entry
+        entry["last_seen"] = now_iso
+        entry["count"] += 1
+        if m is not None:
+            entry["m"] = m
+        self._notify_unknown_module(controller, sn, m)
+
+    def _notify_unknown_module(
+        self, controller: UjinDevice, sn: int, m: int | None
+    ) -> None:
+        async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"unknown_module_{controller.serial}_{sn}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=IssueSeverity.WARNING,
+            translation_key="unknown_module",
+            translation_placeholders={
+                "controller": str(controller.serial),
+                "controller_model": controller.model,
+                "sn": str(sn),
+                "m": str(m if m is not None else "?"),
+            },
+        )
+
+    def _resolve_unknown_module(self, controller: UjinDevice, sn: int) -> None:
+        if sn not in controller.unknown_modules:
+            return
+        controller.unknown_modules.pop(sn)
+        async_delete_issue(
+            self.hass, DOMAIN, f"unknown_module_{controller.serial}_{sn}"
+        )
+
+    def _capture_unknown_packet(self, sn: int, data: dict[str, Any]) -> None:
+        """Пакет от неизвестного модуля: дописываем в файл только то,
+        что прислало устройство."""
+        path = Path(self.hass.config.config_dir) / f"ujin_unknown_{sn}.json"
+        doc: dict[str, Any] = {}
+        if path.exists():
+            try:
+                doc = json.loads(path.read_text("utf-8"))
+            except (OSError, ValueError):
+                doc = {}
+
+        doc.update(data)
+
+        try:
+            path.write_text(
+                json.dumps(doc, ensure_ascii=False, indent=2, default=str),
+                "utf-8",
+            )
+        except OSError as err:
+            _LOGGER.warning("UJIN: не удалось записать %s: %s", path, err)
+
+    # ---------- Зеркалирование и диспетчеризация ----------
+
     def _mirror_to_sensors(
         self, controller: UjinDevice, int_sen: Any, int_evt: Any | None
     ) -> None:
@@ -426,6 +566,8 @@ class UjinHub:
             sn_device = self.devices.get(sn)
             if sn_device is None:
                 sn_device = self._create_virtual_sensor(sn, controller)
+                if sn_device is None:
+                    continue
             sn_device.signals["int-sen"] = int_sen
             if int_evt is not None:
                 sn_device.signals["int-evt"] = int_evt
