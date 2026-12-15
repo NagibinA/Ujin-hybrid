@@ -4,12 +4,17 @@ import { renderItem } from "./item.js";
 export function renderSection(host, devKey, containerType, versionId, sec, list) {
   const secId = `${devKey}_${containerType}_${versionId || ""}_${sec}`;
   const isOpen = host.openSections.has(secId);
-  
+
   let itemsHtml = "";
   for (let i = 0; i < list.length; i++) {
-    // Передаем containerType и versionId в renderItem
     itemsHtml += renderItem(host, devKey, containerType, versionId, sec, i, list[i]);
   }
+
+  const addBtn = `
+    <span class="actions">
+      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addRef('${devKey}','${containerType}','${versionId || ""}','${sec}')">+ сигнал</button>
+    </span>
+  `;
 
   return `
     <div class="sec">
@@ -17,8 +22,9 @@ export function renderSection(host, devKey, containerType, versionId, sec, list)
         <span class="tri">${isOpen ? "▼" : "▶"}</span>
         <b>${sec}</b>
         <span class="cnt">${list.length}</span>
+        ${addBtn}
       </div>
-      <div class="sec-body ${isOpen ? 'open' : ''}" id="${secId}">
+      <div class="sec-body ${isOpen ? "open" : ""}" id="${secId}">
         ${itemsHtml}
       </div>
     </div>

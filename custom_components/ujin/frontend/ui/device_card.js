@@ -3,33 +3,68 @@ import { renderBase, renderVersions } from "./containers.js";
 
 export function renderDeviceCard(host, key, dev) {
   const currentName = dev.device_name || "—";
+  const manufacturer = dev.manufacturer || "";
   const model = dev.model || "—";
-  
+  const icon = dev.icon || "mdi:devices";
+  const collapsed = host.collapsedDevices ? host.collapsedDevices.has(key) : false;
+
   const baseHtml = renderBase(host, key, dev);
   const versionsHtml = renderVersions(host, key, dev);
 
   return `
     <div class="card">
-      <div class="dev-head">
+      <div class="dev-head" data-dev-key="${key}" title="Свернуть/развернуть устройство">
+        <span class="tri">${collapsed ? "▶" : "▼"}</span>
+        <span class="dev-icon"><ha-icon icon="${icon}"></ha-icon></span>
         <b>${key}</b>
-        <span class="key">model: ${model}</span>
+        <span class="actions">
+          <span class="key">model: ${model}</span>
+          <button class="small" title="Открыть страницу устройства"
+            onclick="event.stopPropagation(); this.getRootNode().host.openDevice('${key}')">
+            <ha-icon icon="mdi:open-in-new" style="--mdc-icon-size:16px;"></ha-icon>
+          </button>
+          <button class="small danger" title="Удалить устройство"
+            onclick="event.stopPropagation(); this.getRootNode().host.deleteDevice('${key}')">✕</button>
+        </span>
       </div>
-      <div class="dev-body">
-        <div class="row">
-          <label>Имя устройства:</label>
-          <input type="text" value="${currentName}" oninput="this.getRootNode().host.updateName('${key}', this.value)">
-        </div>
-        
-        <div style="margin-top: 10px;">
-          <h3 style="font-size: 14px; margin: 8px 0; color: #1a6fd4;">BASE (общая часть)</h3>
-          ${baseHtml}
-        </div>
+      ${
+        collapsed
+          ? ""
+          : `<div class="dev-body">
+              <div class="meta-block">
+                <div class="meta-title">Модель и производитель</div>
+                <div class="row"><label>Имя устройства:</label>
+                  <input type="text" value="${currentName}" oninput="this.getRootNode().host.updateName('${key}', this.value)">
+                </div>
+                <div class="row"><label>manufacturer:</label>
+                  <input type="text" value="${manufacturer}" onchange="this.getRootNode().host.updateField('${key}', 'manufacturer', this.value)">
+                </div>
+                <div class="row"><label>model:</label>
+                  <input type="text" value="${model}" onchange="this.getRootNode().host.updateField('${key}', 'model', this.value)">
+                </div>
+                <div class="row"><label>icon:</label>
+                  <div style="flex:1; min-width:0;">
+                    <ha-icon-picker value="${dev.icon || ""}"
+                      onchange="this.getRootNode().host.updateField('${key}', 'icon', this.value)"></ha-icon-picker>
+                  </div>
+                </div>
+                <div class="row"><label>photo:</label>
+                  <input type="text" value="${dev.photo || ""}" placeholder="/local/ujin/model.png"
+                    onchange="this.getRootNode().host.updateField('${key}', 'photo', this.value.trim())">
+                </div>
+              </div>
 
-        <div style="margin-top: 16px;">
-          <h3 style="font-size: 14px; margin: 8px 0; color: #1a6fd4;">VERSIONS (дельты)</h3>
-          ${versionsHtml}
-        </div>
-      </div>
+              <div style="margin-top:10px;">
+                <h3 style="font-size:14px;margin:8px 0;color:#1a6fd4;">BASE (общая часть)</h3>
+                ${baseHtml}
+              </div>
+
+              <div style="margin-top:16px;">
+                <h3 style="font-size:14px;margin:8px 0;color:#1a6fd4;">VERSIONS (дельты)</h3>
+                ${versionsHtml}
+              </div>
+            </div>`
+      }
     </div>
   `;
 }

@@ -1,10 +1,15 @@
 // ui/containers.js
 import { renderSection } from "./section.js";
 
+const ALL_SECTIONS = [
+  "sensors", "switches", "binary_sensors", "numbers", "climate",
+  "selects", "buttons", "lights", "valves", "texts", "covers", "meters",
+  "unclear"
+];
+
 export function renderBase(host, devKey, dev) {
-  const sections = ["sensors", "switches", "binary_sensors", "numbers", "climate", "selects", "buttons"];
   let html = "";
-  for (const sec of sections) {
+  for (const sec of ALL_SECTIONS) {
     const list = dev.base && dev.base[sec] ? dev.base[sec] : [];
     if (list.length === 0) continue;
     html += renderSection(host, devKey, "base", null, sec, list);
@@ -23,10 +28,9 @@ export function renderVersions(host, devKey, dev) {
   for (const vid of vKeys) {
     const vDev = versions[vid];
     const isOpen = host.openVersions.has(`${devKey}_${vid}`);
-    
+
     let sectionsHtml = "";
-    const sections = ["sensors", "switches", "binary_sensors", "numbers", "climate", "selects", "buttons"];
-    for (const sec of sections) {
+    for (const sec of ALL_SECTIONS) {
       const list = vDev && vDev[sec] ? vDev[sec] : [];
       if (list.length === 0) continue;
       sectionsHtml += renderSection(host, devKey, "ver", vid, sec, list);
@@ -39,7 +43,7 @@ export function renderVersions(host, devKey, dev) {
           <b>Версия ${vid}</b>
           <span class="cnt">дельта</span>
         </div>
-        <div class="sec-body ${isOpen ? 'open' : ''}">
+        <div class="sec-body ${isOpen ? "open" : ""}">
           ${sectionsHtml || '<div class="hint">Пустая дельта (наследует base)</div>'}
         </div>
       </div>

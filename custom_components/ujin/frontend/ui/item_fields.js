@@ -1,80 +1,124 @@
 // ui/item_fields.js
+import { CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, SEC_TO_DOMAIN } from "./constants.js";
+import { esc, renderSelect, getTranslation } from "./helpers.js";
 
-export function renderStandardFields(host, devKey, containerType, versionId, sec, index, item) {
-  const name = item.name || "";
-  const nameKey = item.name_key || "";
+function renderValueMap(host, devKey, containerType, versionId, sec, index, refName, vm) {
+  const map = (vm && typeof vm === "object") ? vm : {};
+  const keys = Object.keys(map);
+  const callTarget = refName
+    ? `'${refName}'`
+    : `'${devKey}','${containerType}','${versionId || ""}','${sec}',${index},null`;
 
-  const secMap = {
-    "sensors": "sensor",
-    "switches": "switch",
-    "binary_sensors": "binary_sensor",
-    "lights": "light",
-    "valves": "valve",
-    "climate": "climate",
-    "buttons": "button",
-    "selects": "select"
-  };
-  const domain = secMap[sec] || sec;
-
-  let translation = "";
-  if (nameKey && host.translations && host.translations.entity) {
-    const transNode = host.translations.entity[domain];
-    if (transNode && transNode[nameKey] && transNode[nameKey].name) {
-      translation = transNode[nameKey].name;
-    }
+  let rows = "";
+  for (const k of keys) {
+    rows += `
+      <div class="kv-row">
+        <input class="kv-key" type="text" value="${esc(k)}"
+          onchange="this.getRootNode().host.updateValueMapField('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${callTarget},'${esc(k)}',this.value,this.nextElementSibling.value)">
+        <input class="kv-val" type="text" value="${esc(map[k])}"
+          onchange="this.getRootNode().host.updateValueMapField('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${callTarget},'${esc(k)}',this.previousElementSibling.value,this.value)">
+        <button class="small danger"
+          onclick="this.getRootNode().host.deleteValueMapEntry('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${callTarget},'${esc(k)}')">✕</button>
+      </div>
+    `;
   }
 
-  // Префикс для вызова updateItem
-  const upd = `this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index}`;
+  return `
+    <div class="field" style="flex-direction:column;align-items:flex-start;">
+      <label>value_map</label>
+      <div style="width:100%;">
+        ${rows || '<div class="hint">пусто</div>'}
+        <button class="small"
+          onclick="this.getRootNode().host.addValueMapEntry('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${callTarget})">+ значение</button>
+      </div>
+    </div>
+  `;
+}
 
-  let html = `
-    <div class="field">
-      <label>signal</label>
+function renderOptions(host, devKey, containerType, versionId, sec, index, refName, opts) {
+  const list = Array.isArray(opts) ? opts : [];
+  const targetArgs = refName
+    ? `'${refName}'`
+    : `'${devKey}','${containerType}','${versionId || ""}','${sec}',${index},null`;
+
+  let rows = "";
+  list.forEach((o, oi) => {
+    const val = o && o.value !== undefined ? o.value : "";
+    const label = o && o.label !== undefined ? o.label : "";
+    rows += `
+      <div class="kv-row">
+        <input class="kv-key" type="text" value="${esc(val)}" placeholder="value"
+          onchange="this.getRootNode().host.updateOptionField('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${targetArgs},${oi},'value',this.value)">
+        <input class="kv-val" type="text" value="${esc(label)}" placeholder="label"
+          onchange="this.getRootNode().host.updateOptionField('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${targetArgs},${oi},'label',this.value)">
+        <button class="small danger"
+          onclick="this.getRootNode().host.deleteOption('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${targetArgs},${oi})">✕</button>
+      </div>
+    `;
+  });
+
+  return `
+    <div class="field" style="flex-direction:column;align-items:flex-start;">
+      <label>options</label>
+      <div style="width:100%;">
+        ${rows || '<div class="hint">пусто</div>'}
+        <button class="small"
+          onclick="this.getRootNode().host.addOption('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},${targetArgs})">+ вариант</button>
+      </div>
+    </div>
+  `;
+}
+
+export function renderStandardFields(host, devKey, containerType, versionId, sec, index, item, refName) {
+  const name = item.name || "";
+  const nameKey = item.name_key || "";
+  const domain = SEC_TO_DOMAIN[sec] || sec;
+  const translation = getTranslation(host, domain, nameKey);
+
+  const useTpl = !!refName;
+  const upd = useTpl
+    ? `this.getRootNode().host.updateTemplate('${refName}'`
+    : `this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index}`;
+
+  const note = useTpl
+    ? `<div class="hint" style="margin-bottom:6px;color:#b7791f;">Редактируется шаблон <b>${refName}</b> (изменится во всех устройствах). Перевод — в секции «Шаблоны».</div>`
+    : "";
+
+  const translationHtml = nameKey
+    ? (translation
+        ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${translation}</span>`
+        : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`)
+    : `<span class="hint" style="margin-left:8px;color:#5c6b7a;">name_key не задан</span>`;
+
+  let html = note + `
+    <div class="field"><label>signal</label>
       <input type="text" value="${item.signal || ""}" onchange="${upd},'signal',this.value)">
     </div>
-    <div class="field">
-      <label>name (жесткое)</label>
+    <div class="field"><label>name</label>
       <input type="text" value="${name}" placeholder="Пусто = использовать перевод" onchange="${upd},'name',this.value)">
     </div>
-    <div class="field">
-      <label>name_key (перевод)</label>
+    <div class="field"><label>name_key</label>
       <input type="text" value="${nameKey}" onchange="${upd},'name_key',this.value)">
-      ${translation ? `<span class="hint" style="margin-left: 8px; color: #2e7d32;">→ ${translation}</span>` : `<span class="hint" style="margin-left: 8px; color: #b7791f;">нет перевода</span>`}
+      ${translationHtml}
     </div>
-    <div class="field">
-      <label>Перевод</label>
-      <input type="text" value="${translation}" placeholder="Введите перевод для ${nameKey}"
-        onchange="this.getRootNode().host.updateTranslation('${domain}', '${nameKey}', this.value)">
+    <div class="field"><label>category</label>${renderSelect(CATEGORIES, item.category, `${upd},'category',this.value)`)}</div>
+    <div class="field"><label>icon</label>
+      <div style="flex:1;min-width:0;">
+        <ha-icon-picker value="${item.icon || ""}" onchange="${upd},'icon',this.value)"></ha-icon-picker>
+      </div>
     </div>
-    <div class="field">
-      <label>text (текст)</label>
-      <input type="checkbox" ${item.text ? "checked" : ""} onchange="${upd},'text',this.checked)">
-    </div>
+    <div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, item.device_class, `${upd},'device_class',this.value)`)}</div>
+    <div class="field"><label>unit</label>${renderSelect(UNITS, item.unit, `${upd},'unit',this.value)`)}</div>
+    <div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, item.state_class, `${upd},'state_class',this.value)`)}</div>
+    <div class="field"><label>text</label><input type="checkbox" ${item.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>
+    <div class="field"><label>cloud</label><input type="checkbox" ${item.cloud ? "checked" : ""} onchange="${upd},'cloud',this.checked)"></div>
   `;
 
   if (sec === "sensors" || sec === "binary_sensors") {
-    const vm = item.value_map || {};
-    const vmText = JSON.stringify(vm, null, 2);
-    html += `
-      <div class="field" style="flex-direction: column; align-items: flex-start;">
-        <label>value_map (JSON)</label>
-        <textarea style="width: 100%; height: 60px; font-family: monospace;" 
-          onchange="this.getRootNode().host.updateItemJson('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'value_map',this.value)">${vmText}</textarea>
-      </div>
-    `;
+    html += renderValueMap(host, devKey, containerType, versionId, sec, index, refName, item.value_map);
   }
-
   if (sec === "selects") {
-    const opts = item.options || [];
-    const optsText = JSON.stringify(opts, null, 2);
-    html += `
-      <div class="field" style="flex-direction: column; align-items: flex-start;">
-        <label>options (JSON)</label>
-        <textarea style="width: 100%; height: 80px; font-family: monospace;" 
-          onchange="this.getRootNode().host.updateItemJson('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'options',this.value)">${optsText}</textarea>
-      </div>
-    `;
+    html += renderOptions(host, devKey, containerType, versionId, sec, index, refName, item.options);
   }
-
   return html;
 }
