@@ -249,7 +249,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class UjinOptionsFlow(config_entries.OptionsFlow):
-    """Настройки интеграции: меню действий (возврат устройств / имена из облака)."""
+    """Настройки интеграции: меню действий (устройства / имена / редактор)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         unknown_count = 0
@@ -263,7 +263,7 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
                 )
         return self.async_show_menu(
             step_id="init",
-            menu_options=["restore_devices", "update_names"],
+            menu_options=["restore_devices", "update_names", "editor_panel"],
             description_placeholders={"unknown_count": str(unknown_count)},
         )
 
@@ -319,7 +319,6 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
             custom_names = dict(self.config_entry.options.get("custom_names", {}))
 
             if data:
-                # Собираем все известные облачные имена
                 cloud_names = {
                     item["id"]: item["name"]
                     for item in data.get("all_known_devices", [])
@@ -350,4 +349,26 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
                     "приходят из облака Ujin. Автоматически имена не обновляются."
                 )
             },
+        )
+
+    async def async_step_editor_panel(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Включение/выключение панели редактора манифеста в боковой панели."""
+        current = bool(self.config_entry.options.get("show_editor_panel", False))
+
+        if user_input is not None:
+            show = bool(user_input.get("show_editor_panel", False))
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self.config_entry.options,
+                    "show_editor_panel": show,
+                },
+            )
+
+        return self.async_show_form(
+            step_id="editor_panel",
+            data_schema=vol.Schema({
+                vol.Optional("show_editor_panel", default=current): cv.boolean,
+            }),
+            description_placeholders={"current": "включена" if current else "выключена"},
         )

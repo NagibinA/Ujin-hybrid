@@ -47,6 +47,21 @@ _KIND_BY_SECTION = {
     "selects": "select",
 }
 
+# Соответствие "type" в шаблоне -> имя секции
+_TYPE_TO_SECTION = {
+    "switch": "switches",
+    "binary": "binary_sensors",
+    "binary_sensor": "binary_sensors",
+    "sensor": "sensors",
+    "meter": "meters",
+    "number": "numbers",
+    "light": "lights",
+    "valve": "valves",
+    "climate": "climate",
+    "button": "buttons",
+    "select": "selects",
+}
+
 _SERVICE_BASES = (
     "ip", "transport", "connectivity", "diagnostics", "rele_t_heat", "status",
 )
@@ -111,6 +126,34 @@ class UjinManifest:
     def __init__(self, data: dict[str, Any]):
         self._data = data
 
+    def _templates(self) -> dict[str, dict[str, Any]]:
+        t = self._data.get("_templates", {})
+        return t if isinstance(t, dict) else {}
+
+    def _resolve_list(self, lst: list[Any], section: str) -> list[dict[str, Any]]:
+        """Разворачивает строки-шаблоны в словари и проверяет type."""
+        templates = self._templates()
+        out: list[dict[str, Any]] = []
+        for item in lst:
+            if isinstance(item, str):
+                tmpl = templates.get(item)
+                if not isinstance(tmpl, dict):
+                    _LOGGER.warning("UJIN: template %s not found", item)
+                    continue
+                ttype = tmpl.get("type")
+                expected_section = _TYPE_TO_SECTION.get(ttype) if ttype else None
+                if expected_section and expected_section != section:
+                    _LOGGER.warning(
+                        "UJIN: template %s has type=%s (expected section %s), "
+                        "but used in section %s — skipped",
+                        item, ttype, expected_section, section,
+                    )
+                    continue
+                out.append(tmpl)
+            elif isinstance(item, dict):
+                out.append(item)
+        return out
+
     def model(self, model: str | None, version: str | None = None) -> dict[str, Any] | None:
         if not model:
             return None
@@ -125,7 +168,7 @@ class UjinManifest:
             sections: dict[str, Any] = {}
             for k in _ALL_SECTIONS:
                 if k in body and isinstance(body[k], list):
-                    sections[k] = body[k]
+                    sections[k] = self._resolve_list(body[k], k)
             return sections
 
         base = body.get("base") or {}
@@ -141,11 +184,13 @@ class UjinManifest:
 
         sections: dict[str, Any] = {}
         for k in _MERGE_SECTIONS:
-            base_list = base.get(k) if isinstance(base.get(k), list) else []
-            version_list = (
-                version_body.get(k) if isinstance(version_body, dict) else None
+            base_list = self._resolve_list(
+                base.get(k) if isinstance(base.get(k), list) else [], k
             )
-            if isinstance(version_list, list):
+            version_list = None
+            if isinstance(version_body, dict) and isinstance(version_body.get(k), list):
+                version_list = self._resolve_list(version_body.get(k), k)
+            if version_list is not None:
                 sections[k] = _merge_section_by_signal(base_list, version_list)
             else:
                 sections[k] = _merge_section_by_signal(base_list, None)
@@ -251,7 +296,7 @@ class ManifestSpec:
     options: list[dict[str, Any]] | None = None
     value_map: dict[str, str] | None = None
     text: bool = False
-    features: dict[str, Any] | None = None  # <--- СЛОВАРЬ
+    features: dict[str, Any] | None = None
 
 
 def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
@@ -304,7 +349,7 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             options=desc.get("options"),
             value_map=desc.get("value_map"),
             text=desc.get("text", False),
-            features=desc.get("features"),  # <--- СЛОВАРЬ
+            features=desc.get("features"),
         ))
     return out
 

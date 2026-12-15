@@ -41,20 +41,24 @@
         "description": "Unknown modules waiting for description: {unknown_count}.",
         "menu_options": {
           "restore_devices": "Restore hidden devices",
-          "update_names": "Update names from cloud"
+          "update_names": "Update names from cloud",
+          "editor_panel": "Manifest editor"
         }
       },
       "restore_devices": {
         "title": "Restore devices",
         "description": "Check the devices you want to bring back to Home Assistant.",
-        "data": {
-          "devices_to_restore": "Devices to restore"
-        }
+        "data": { "devices_to_restore": "Devices to restore" }
       },
       "update_names": {
         "title": "Update names from cloud",
         "description": "This action replaces current device names with the ones from the Ujin cloud. Names are not updated automatically.",
         "data": {}
+      },
+      "editor_panel": {
+        "title": "Manifest editor",
+        "description": "Show the Manifest Editor in the sidebar (currently: {current}).",
+        "data": { "show_editor_panel": "Show editor panel in sidebar" }
       }
     }
   },

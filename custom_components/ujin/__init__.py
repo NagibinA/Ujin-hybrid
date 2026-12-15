@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
+import re
+import shutil
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -11,6 +14,7 @@ from typing import Any
 from aiohttp import web
 
 from homeassistant.components import panel_custom
+from homeassistant.components.frontend import async_remove_panel
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL
@@ -49,6 +53,10 @@ _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
 _FRONTEND_DIR = Path(__file__).parent / "frontend"
 _TRANSLATIONS_RU = Path(__file__).parent / "translations" / "ru.json"
 _STRINGS_JSON = Path(__file__).parent / "strings.json"
+_DEVICE_PHOTOS_SRC_DIR = Path(__file__).parent / "brand" / "devices"
+
+_SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._-]+")
+_ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
 # ---------- HTTP API для манифеста ----------
@@ -156,7 +164,6 @@ class UjinTranslationsView(HomeAssistantView):
         if not isinstance(data, dict):
             return web.json_response({"error": "translations must be an object"}, status=400)
 
-        # Сохраняем в ru.json и strings.json (если есть)
         for path in (_TRANSLATIONS_RU, _STRINGS_JSON):
             if not path.exists():
                 continue
@@ -189,6 +196,165 @@ async def _async_register_translations_view(hass: HomeAssistant) -> None:
     hass.http.register_view(UjinTranslationsView())
     hass.data["ujin_translations_view_registered"] = True
     _LOGGER.info("UJIN: translations API registered at /api/ujin/translations")
+
+
+# ---------- HTTP API для фото устройств ----------
+
+def _photos_dir(hass: HomeAssistant) -> Path:
+    return Path(hass.config.path("www", "ujin"))
+
+
+class UjinPhotosView(HomeAssistantView):
+    """GET/POST/DELETE /api/ujin/photos — список, загрузка, удаление фото."""
+
+    url = "/api/ujin/photos"
+    name = "api:ujin:photos"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        dst_dir = _photos_dir(hass)
+
+        def _list() -> list[dict[str, str]]:
+            if not dst_dir.is_dir():
+                return []
+            out = []
+            for p in sorted(dst_dir.iterdir()):
+                if p.is_file():
+                    out.append({
+                        "name": p.name,
+                        "path": f"/local/ujin/{p.name}",
+                    })
+            return out
+
+        try:
+            files = await hass.async_add_executor_job(_list)
+            return web.json_response({"files": files})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to list photos: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+
+        name = str(data.get("name") or "").strip()
+        content_b64 = data.get("content")
+        if not name or not isinstance(content_b64, str):
+            return web.json_response({"error": "name and content required"}, status=400)
+
+        safe = _SAFE_NAME_RE.sub("_", name)
+        ext = Path(safe).suffix.lower()
+        if ext not in _ALLOWED_EXTS:
+            return web.json_response({"error": f"unsupported ext: {ext}"}, status=400)
+
+        try:
+            raw = base64.b64decode(content_b64)
+        except Exception:
+            return web.json_response({"error": "invalid base64"}, status=400)
+
+        dst_dir = _photos_dir(hass)
+
+        def _write() -> str:
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            dst = dst_dir / safe
+            dst.write_bytes(raw)
+            return dst.name
+
+        try:
+            final_name = await hass.async_add_executor_job(_write)
+            _LOGGER.info("UJIN: photo uploaded: %s", final_name)
+            return web.json_response({
+                "ok": True,
+                "name": final_name,
+                "path": f"/local/ujin/{final_name}",
+            })
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save photo: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def delete(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        raw_name = (request.query.get("name") or "").strip()
+        if not raw_name:
+            return web.json_response({"error": "name required"}, status=400)
+
+        safe = _SAFE_NAME_RE.sub("_", raw_name)
+        ext = Path(safe).suffix.lower()
+        if ext not in _ALLOWED_EXTS:
+            return web.json_response({"error": f"unsupported ext: {ext}"}, status=400)
+
+        dst_dir = _photos_dir(hass)
+
+        def _delete() -> bool:
+            dst = dst_dir / safe
+            if dst.is_file():
+                dst.unlink()
+                return True
+            return False
+
+        try:
+            removed = await hass.async_add_executor_job(_delete)
+            if not removed:
+                return web.json_response({"error": "not found"}, status=404)
+            _LOGGER.info("UJIN: photo deleted: %s", safe)
+            return web.json_response({"ok": True, "name": safe})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to delete photo: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+async def _async_register_photos_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_photos_view_registered"):
+        return
+    hass.http.register_view(UjinPhotosView())
+    hass.data["ujin_photos_view_registered"] = True
+    _LOGGER.info("UJIN: photos API registered at /api/ujin/photos")
+
+
+async def _async_copy_device_photos(hass: HomeAssistant) -> None:
+    """Копирует фото устройств из интеграции в config/www/ujin/ при старте."""
+    if hass.data.get("ujin_photos_copied"):
+        return
+
+    if not _DEVICE_PHOTOS_SRC_DIR.is_dir():
+        _LOGGER.debug("UJIN: папка с фото не найдена: %s", _DEVICE_PHOTOS_SRC_DIR)
+        hass.data["ujin_photos_copied"] = True
+        return
+
+    dst_dir = _photos_dir(hass)
+
+    def _copy_sync() -> int:
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        copied = 0
+        for src in _DEVICE_PHOTOS_SRC_DIR.iterdir():
+            if not src.is_file():
+                continue
+            dst = dst_dir / src.name
+            need_copy = True
+            if dst.exists():
+                try:
+                    if (dst.stat().st_size == src.stat().st_size
+                            and dst.stat().st_mtime >= src.stat().st_mtime):
+                        need_copy = False
+                except OSError:
+                    need_copy = True
+            if need_copy:
+                shutil.copy2(src, dst)
+                copied += 1
+        return copied
+
+    try:
+        copied = await hass.async_add_executor_job(_copy_sync)
+        if copied:
+            _LOGGER.info("UJIN: скопировано %d фото устройств в %s", copied, dst_dir)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("UJIN: не удалось скопировать фото устройств: %s", err)
+
+    hass.data["ujin_photos_copied"] = True
 
 
 # ---------- Панель редактора ----------
@@ -228,6 +394,17 @@ async def _async_register_editor_panel(hass: HomeAssistant) -> None:
     _LOGGER.info("UJIN: editor panel registered at /ujin_editor")
 
 
+async def _async_unregister_editor_panel(hass: HomeAssistant) -> None:
+    if not hass.data.get("ujin_editor_panel_registered"):
+        return
+    try:
+        async_remove_panel(hass, "ujin_editor")
+        _LOGGER.info("UJIN: editor panel removed from sidebar")
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("UJIN: failed to remove editor panel: %s", err)
+    hass.data["ujin_editor_panel_registered"] = False
+
+
 # ---------- Основная логика интеграции ----------
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -239,8 +416,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await _async_register_manifest_view(hass)
     await _async_register_translations_view(hass)
+    await _async_register_photos_view(hass)
+    await _async_copy_device_photos(hass)
     await _async_register_editor_static(hass)
-    await _async_register_editor_panel(hass)
+
+    if entry.options.get("show_editor_panel"):
+        await _async_register_editor_panel(hass)
+    else:
+        await _async_unregister_editor_panel(hass)
 
     is_local_only = entry.data.get("connection_mode") == CONNECTION_MODE_LOCAL
 
@@ -269,7 +452,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     dev_by_serial: dict[int, dict[str, Any]] = data["dev_by_serial"]
     hidden_ids = set(entry.options.get("hidden_devices", []))
 
-    # --- Миграция скрытых имен ---
     _hidden_names = entry.options.get("hidden_names", {})
     _migrated_names = {}
     _names_changed = False
