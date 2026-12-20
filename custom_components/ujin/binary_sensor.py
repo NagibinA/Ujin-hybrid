@@ -12,10 +12,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, SIGNAL_DEVICE_ADDED
 from .entity import UjinEntity
-from .manifest_entities import is_known_model, manifest_specs
+from .manifest_entity_base import UjinManifestEntity
+from .platform_helpers import async_setup_manifest_platform
 from .protocol import value_is_on
 
 
@@ -30,47 +32,45 @@ async def async_setup_entry(
     entities: dict[str, Any] = {}
 
     @callback
-    def add_device_entities() -> None:
+    def add_connectivity() -> None:
         hass.loop.call_soon_threadsafe(
-            hass.async_create_task, _async_add_device_entities()
+            hass.async_create_task, _async_add_connectivity()
         )
 
-    async def _async_add_device_entities() -> None:
+    async def _async_add_connectivity() -> None:
         new_entities = []
         for dev in coordinator.data or []:
             unique_id = f"{dev['id']}_connectivity"
-            if unique_id not in entities:
-                ent = UjinConnectivitySensor(coordinator, dev, hub, entry.entry_id)
-                entities[unique_id] = ent
-                new_entities.append(ent)
-
-            if not is_known_model(dev.get("_model")):
+            if unique_id in entities:
                 continue
-
-            for spec in manifest_specs(dev, "binary_sensors"):
-                if spec.unique_id in entities:
-                    continue
-                dev_class = (
-                    getattr(BinarySensorDeviceClass, spec.device_class)
-                    if spec.device_class else None
-                )
-                ent = UjinManifestInput(
-                    coordinator, dev, hub, entry.entry_id, spec,
-                    device_class=dev_class,
-                )
-                entities[spec.unique_id] = ent
-                new_entities.append(ent)
-
+            ent = UjinConnectivitySensor(coordinator, dev, hub, entry.entry_id)
+            entities[unique_id] = ent
+            new_entities.append(ent)
         if new_entities:
             async_add_entities(new_entities)
 
-    add_device_entities()
+    add_connectivity()
     entry.async_on_unload(
         async_dispatcher_connect(
-            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_device_entities()
+            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_connectivity()
         )
     )
-    entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
+    entry.async_on_unload(coordinator.async_add_listener(add_connectivity))
+
+    def factory(spec, coordinator, dev, hub, entry_id):
+        if spec.reset_after is not None:
+            return UjinManifestPulse(coordinator, dev, hub, entry_id, spec)
+        dev_class = (
+            getattr(BinarySensorDeviceClass, spec.device_class)
+            if spec.device_class else None
+        )
+        return UjinManifestInput(
+            coordinator, dev, hub, entry_id, spec, device_class=dev_class,
+        )
+
+    await async_setup_manifest_platform(
+        hass, entry, async_add_entities, "binary_sensors", factory
+    )
 
 
 class UjinConnectivitySensor(UjinEntity, BinarySensorEntity):
@@ -87,26 +87,13 @@ class UjinConnectivitySensor(UjinEntity, BinarySensorEntity):
         return self.available
 
 
-class UjinManifestInput(UjinEntity, BinarySensorEntity):
+class UjinManifestInput(UjinManifestEntity, BinarySensorEntity):
     def __init__(self, coordinator, dev, hub, entry_id, spec, device_class=None):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal_key = spec.signal
+        self._init_manifest(spec)
         self._inv_key = spec.inverted_by
-        self._attr_unique_id = spec.unique_id
-        self._is_cloud = spec.cloud
-        if spec.translation_key:
-            self._attr_translation_key = spec.translation_key
         if device_class is not None:
             self._attr_device_class = device_class
-        if spec.icon:
-            self._attr_icon = spec.icon
-
-    def _live_signal(self, key: str) -> Any:
-        if self._hub is not None:
-            local = self._hub.devices.get(self._serial)
-            if local is not None and key in local.signals:
-                return local.signals[key]
-        return self._signals.get(key)
 
     @property
     def is_on(self) -> bool | None:
@@ -114,3 +101,66 @@ class UjinManifestInput(UjinEntity, BinarySensorEntity):
         if raw is None:
             return None
         return value_is_on(raw)
+
+
+class UjinManifestPulse(UjinManifestEntity, BinarySensorEntity):
+    """Бинарный сенсор-импульс: on на reset_after мс после события."""
+
+    def __init__(self, coordinator, dev, hub, entry_id, spec):
+        super().__init__(coordinator, dev, hub, entry_id)
+        self._init_manifest(spec)
+        self._reset_ms = int(spec.reset_after or 0)
+        if spec.device_class:
+            self._attr_device_class = getattr(
+                BinarySensorDeviceClass, spec.device_class, None
+            )
+
+        self._is_on = False
+        self._last_event: Any = None
+        self._cancel = None
+
+    @property
+    def is_on(self) -> bool:
+        return self._is_on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "signal": self._signal,
+            "reset_after_ms": self._reset_ms,
+            "last_event": self._last_event,
+        }
+
+    def _trigger(self) -> None:
+        self._is_on = True
+        if self._cancel is not None:
+            self._cancel()
+        self._cancel = async_call_later(
+            self.hass, self._reset_ms / 1000.0, self._reset
+        )
+        self.async_write_ha_state()
+
+    def _reset(self, _now=None) -> None:
+        self._cancel = None
+        self._is_on = False
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._last_event = self._live_signal(self._signal)
+
+    @callback
+    def _handle_device_updated(self, serial: int) -> None:
+        if serial != self._serial:
+            return
+        value = self._live_signal(self._signal)
+        if value is not None and value != self._last_event:
+            self._last_event = value
+            self._trigger()
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._cancel is not None:
+            self._cancel()
+            self._cancel = None
+        await super().async_will_remove_from_hass()

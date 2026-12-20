@@ -12,15 +12,13 @@ from homeassistant.components.climate import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import async_send_device_changes
-from .const import DOMAIN, SIGNAL_DEVICE_ADDED
-from .entity import UjinEntity
-from .manifest_entities import is_known_model, manifest_specs
+from .manifest_entity_base import UjinManifestEntity
+from .platform_helpers import async_setup_manifest_platform
 from .protocol import value_is_on, whole_degree
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,56 +46,24 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator = data["coordinator"]
-    hub = data.get("hub")
-    entities: dict[str, UjinThermostat] = {}
+    def factory(spec, coordinator, dev, hub, entry_id):
+        if not spec.features:
+            return None
+        return UjinThermostat(coordinator, dev, hub, entry_id, spec)
 
-    @callback
-    def add_device_entities() -> None:
-        hass.loop.call_soon_threadsafe(
-            hass.async_create_task, _async_add_device_entities()
-        )
-
-    async def _async_add_device_entities() -> None:
-        new_entities = []
-        for dev in coordinator.data or []:
-            if not is_known_model(dev.get("_model")):
-                continue
-
-            for spec in manifest_specs(dev, "climate"):
-                if spec.unique_id in entities:
-                    continue
-                if not spec.features:
-                    continue
-                ent = UjinThermostat(coordinator, dev, hub, entry.entry_id, spec)
-                entities[spec.unique_id] = ent
-                new_entities.append(ent)
-
-        if new_entities:
-            async_add_entities(new_entities)
-
-    add_device_entities()
-    entry.async_on_unload(
-        async_dispatcher_connect(
-            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_device_entities()
-        )
+    await async_setup_manifest_platform(
+        hass, entry, async_add_entities, "climate", factory
     )
-    entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
 
 
-class UjinThermostat(UjinEntity, ClimateEntity):
+class UjinThermostat(UjinManifestEntity, ClimateEntity):
     _attr_target_temperature_step = 1
-    _attr_name = None
 
     def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal = spec.signal
-        self._attr_unique_id = spec.unique_id
-        self._is_cloud = spec.cloud
+        self._init_manifest(spec)
         self._features = spec.features or {}
 
-        # --- Сигналы из features ---
         self._target_signal = self._features.get("target", spec.signal)
         self._current_signals = self._features.get("current", [])
         self._current_names = self._features.get("current_names", [])
@@ -106,7 +72,6 @@ class UjinThermostat(UjinEntity, ClimateEntity):
         self._preset_signal = self._features.get("preset_signal")
         self._preset_map = self._features.get("preset", [])
 
-        # --- Поддерживаемые функции ---
         supported = 0
         if self._target_signal:
             supported |= ClimateEntityFeature.TARGET_TEMPERATURE
@@ -114,7 +79,6 @@ class UjinThermostat(UjinEntity, ClimateEntity):
             supported |= ClimateEntityFeature.PRESET_MODE
         self._attr_supported_features = supported
 
-        # --- Режимы HVAC (уникальные) ---
         hvac_modes: list[HVACMode] = []
         for m in self._mode_map:
             hvac = m.get("hvac")
@@ -128,18 +92,11 @@ class UjinThermostat(UjinEntity, ClimateEntity):
                 hvac_modes.append(mode)
         self._attr_hvac_modes = hvac_modes
 
-        # --- Пресеты ---
         self._attr_preset_modes = [p["name"] for p in self._preset_map if "name" in p]
 
         self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
 
-        if spec.name:
-            self._attr_name = spec.name
-        elif spec.translation_key:
-            self._attr_translation_key = spec.translation_key
-
     def _current_signal(self) -> str | None:
-        """Выбирает сигнал для текущей температуры (по пресету)."""
         preset = self.preset_mode
         if preset and self._preset_map and self._current_signals:
             for idx, p in enumerate(self._preset_map):
@@ -234,7 +191,6 @@ class UjinThermostat(UjinEntity, ClimateEntity):
                 continue
             v = m.get("value")
             if isinstance(v, list):
-                # Если текущее значение уже входит в список — оставляем его
                 if current_val is not None and current_val in v:
                     return
                 v = v[0] if v else None

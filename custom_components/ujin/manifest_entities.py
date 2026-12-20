@@ -8,8 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers.entity_registry import RegistryEntryDisabler
+
+from .manifest_time import (
+    resolve_utc_offset,
+    sensor_native_value,
+    timestamp_to_iso,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,7 +51,6 @@ _KIND_BY_SECTION = {
     "selects": "select",
 }
 
-# Соответствие "type" в шаблоне -> имя секции
 _TYPE_TO_SECTION = {
     "switch": "switches",
     "binary": "binary_sensors",
@@ -131,7 +134,6 @@ class UjinManifest:
         return t if isinstance(t, dict) else {}
 
     def _resolve_list(self, lst: list[Any], section: str) -> list[dict[str, Any]]:
-        """Разворачивает строки-шаблоны в словари и проверяет type."""
         templates = self._templates()
         out: list[dict[str, Any]] = []
         for item in lst:
@@ -163,7 +165,7 @@ class UjinManifest:
         body = self._data[key]
         if not isinstance(body, dict):
             return None
-            
+
         if any(k in body for k in _ALL_SECTIONS) and "base" not in body:
             sections: dict[str, Any] = {}
             for k in _ALL_SECTIONS:
@@ -175,7 +177,7 @@ class UjinManifest:
         versions = body.get("versions") or {}
         if not isinstance(base, dict):
             return None
-            
+
         version_body = None
         if version and isinstance(versions, dict):
             version_body = versions.get(version)
@@ -252,7 +254,6 @@ async def async_get_manifest(hass: HomeAssistant) -> UjinManifest:
 
 
 def get_module_model(code: int | str) -> str | None:
-    """Возвращает модель для виртуального модуля по его коду."""
     manifest = get_manifest()._data
     modules = manifest.get("_modules", {})
     if not isinstance(modules, dict):
@@ -296,6 +297,9 @@ class ManifestSpec:
     options: list[dict[str, Any]] | None = None
     value_map: dict[str, str] | None = None
     text: bool = False
+    timestamp: bool = False
+    utc: str | int | float | None = None
+    reset_after: int | None = None
     features: dict[str, Any] | None = None
 
 
@@ -303,12 +307,12 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
     model = dev.get("_model")
     if not is_known_model(model):
         return []
-        
+
     version = str((dev.get("signals") or {}).get("ver") or "") or None
     sections = get_manifest().model(model, version)
     if not sections:
         return []
-        
+
     dev_id = str(dev["id"])
     kind = _KIND_BY_SECTION[section]
     out: list[ManifestSpec] = []
@@ -318,15 +322,15 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             val = dev.get("signals", {}).get(enabled_by)
             if val is None or int(val) == 0:
                 continue
-        
+
         signal = desc["signal"]
         uid = f"{dev_id}_{_normalize_signal(signal)}"
-        
+
         if kind in ("sensor", "meter"):
             uid = f"{uid}_sensor"
         elif kind == "light":
             uid = f"{uid}_light"
-            
+
         out.append(ManifestSpec(
             signal=signal,
             kind=kind,
@@ -349,45 +353,9 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             options=desc.get("options"),
             value_map=desc.get("value_map"),
             text=desc.get("text", False),
+            timestamp=desc.get("timestamp", False),
+            utc=desc.get("utc"),
+            reset_after=desc.get("reset_after"),
             features=desc.get("features"),
         ))
     return out
-
-
-async def async_reconcile_manifest_entities(hass: HomeAssistant) -> None:
-    await async_get_manifest(hass)
-    manifest = get_manifest()
-    er_reg = er.async_get(hass)
-    dr_reg = dr.async_get(hass)
-
-    for entry in hass.config_entries.async_entries("ujin"):
-        for dev_entry in dr.async_entries_for_config_entry(dr_reg, entry.entry_id):
-            dev_id = next(
-                (d for domain, d in dev_entry.identifiers if domain == "ujin"), None
-            )
-            if not dev_id:
-                continue
-                
-            if not is_known_model(dev_entry.model):
-                continue
-                
-            version = dev_entry.sw_version or None
-            sections = manifest.model(dev_entry.model, version) or {}
-            working: set[str] = set()
-            for sec, dom in _KIND_DOMAIN.items():
-                for desc in sections.get(sec, []):
-                    base_sig = _normalize_signal(desc["signal"])
-                    working.add(f"{base_sig}_{dom}")
-
-            for reg_entry in er.async_entries_for_device(er_reg, dev_entry.id):
-                if reg_entry.platform != "ujin":
-                    continue
-                if not reg_entry.unique_id.startswith(f"{dev_id}_"):
-                    continue
-                base = reg_entry.unique_id.removeprefix(f"{dev_id}_")
-                if _is_service_entity(base):
-                    continue
-                if base in working:
-                    if reg_entry.disabled_by == RegistryEntryDisabler.INTEGRATION:
-                        er_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
-                        _LOGGER.info("UJIN: %s возвращена (манифест)", reg_entry.entity_id)

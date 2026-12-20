@@ -113,6 +113,7 @@ class UjinDevice:
     module_models: dict[int, int] = field(default_factory=dict)
     local_keys: set[str] = field(default_factory=set)
     last_raw: dict[str, Any] = field(default_factory=dict)
+    last_raw_packet: dict[str, Any] = field(default_factory=dict)
     unknown_modules: dict[int, dict[str, Any]] = field(default_factory=dict)
 
     @property
@@ -144,7 +145,7 @@ def _extract_modules(raw: dict[str, Any]) -> list[dict[str, int]]:
                 mod_m = int(entry.get("m", 0))
             except (TypeError, ValueError):
                 continue
-            if not mod_id or not mod_m:  # нулевая запись — сам родитель
+            if not mod_id or not mod_m:
                 continue
             out.append({"id": mod_id, "m": mod_m})
     return out
@@ -275,6 +276,13 @@ class UjinHub:
             raise HomeAssistantError(f"UJIN device {serial} has no token yet")
         unique_id = int(time.time_ns() // 1_000_000 % 100_000_000)
         payload = build_management_command(serial, device.token, unique_id, changes)
+
+        # Оптимистично применяем изменения сразу, чтобы HA не ждал ответа устройства.
+        device.signals.update(changes)
+        device.local_keys.update(changes.keys())
+        self._persist_device()
+        self._dispatch_updated(device, force=True)
+
         self.transport.sendto(payload, (device.ip_address, device.management_port))
         _LOGGER.debug(
             "UJIN command sent to %s (%s:%s): %s",
@@ -315,8 +323,8 @@ class UjinHub:
             if packet.model and packet.model != "UJIN device":
                 device.model = packet.model
 
-        # --- Сбор снимка last_raw: всё, что пришло по серийнику ---
-        # ble.* дублируют массив ble, ext_mod.* — дублируют массив ext_mod
+        device.last_raw_packet = packet.raw
+
         for k, v in packet.signals.items():
             if k.startswith("ble.") or k.startswith("ext_mod."):
                 continue
@@ -336,13 +344,31 @@ class UjinHub:
             except (TypeError, ValueError):
                 pass
 
-        self._refresh_bindings(device, packet)
+        try:
+            self._refresh_bindings(device, packet)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("UJIN: refresh_bindings failed for %s: %s", serial, err)
 
         device.signals.update(packet.signals)
         device.local_keys.update(packet.signals.keys())
         device.last_seen = datetime.now(timezone.utc)
         device.last_available = True
         self._persist_device()
+
+        inbox_data = {
+            k: v
+            for k, v in packet.signals.items()
+            if not k.startswith("ble.") and not k.startswith("ext_mod.")
+        }
+        if isinstance(raw_data, dict):
+            if isinstance(raw_data.get("ble"), list) and raw_data["ble"]:
+                inbox_data["ble"] = raw_data["ble"]
+            if isinstance(raw_data.get("ext_mod"), list) and raw_data["ext_mod"]:
+                inbox_data["ext_mod"] = raw_data["ext_mod"]
+        try:
+            self._inbox_for_serial(serial, inbox_data)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("UJIN: inbox_for_serial failed for %s: %s", serial, err)
 
         if is_new:
             async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, serial)
@@ -357,6 +383,12 @@ class UjinHub:
             if sn == 0 or sn == serial:
                 device.signals.update(sn_signals)
                 device.local_keys.update(sn_signals.keys())
+                for k, v in sn_signals.items():
+                    device.last_raw[k] = v
+                try:
+                    self._inbox_for_serial(serial, sn_signals)
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("UJIN: inbox_for_serial failed for %s: %s", serial, err)
                 if "int-sen" in sn_signals:
                     self._mirror_to_sensors(
                         device, sn_signals["int-sen"], sn_signals.get("int-evt")
@@ -384,19 +416,25 @@ class UjinHub:
             if sn_device is None:
                 sn_device = self._create_virtual_sensor(sn, device)
                 if sn_device is None:
-                    # Неизвестный модуль: дописываем телеметрию в файл,
-                    # чтобы редактор базы устройств видел все поля
-                    self._capture_unknown_packet(sn, sn_signals)
+                    try:
+                        self._inbox_for_serial(sn, sn_signals)
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.debug("UJIN: inbox_for_serial failed for %s: %s", sn, err)
                     continue
             sn_device.signals.update(sn_signals)
             sn_device.local_keys.update(sn_signals.keys())
 
-            # --- Сбор снимка last_raw: всё, что пришло по серийнику модуля ---
+            sn_device.last_raw_packet = packet.raw
             for k, v in sn_signals.items():
                 if k.startswith("ble."):
                     continue
                 sn_device.last_raw[k] = v
             sn_device.last_raw.setdefault("_model", sn_device.model)
+
+            try:
+                self._inbox_for_serial(sn, sn_signals)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("UJIN: inbox_for_serial failed for %s: %s", sn, err)
 
             sn_device.last_seen = datetime.now(timezone.utc)
             self._dispatch_updated(sn_device, force=self._wants_instant(sn_signals))
@@ -423,17 +461,19 @@ class UjinHub:
                     )
 
     def _refresh_bindings(self, device: UjinDevice, packet: ParsedPacket) -> None:
-        """Создает или обновляет виртуальные устройства для всех модулей из ext_mod."""
         modules = _extract_modules(packet.raw)
         if not modules:
             return
 
         for m in modules:
             mod_id, mod_m = m["id"], m["m"]
-            model = get_module_model(mod_m)
+            try:
+                model = get_module_model(mod_m)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("UJIN: get_module_model(%s) failed: %s", mod_m, err)
+                model = None
 
             if not model:
-                # Кода нет в манифесте — фиксируем находку и просим описать модель
                 self._remember_unknown_module(device, mod_id, mod_m)
                 _LOGGER.debug(
                     "UJIN: module sn=%s (m=%s) unknown to manifest, skipped",
@@ -469,13 +509,14 @@ class UjinHub:
                 async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
 
     def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice | None:
-        """Создает виртуальное устройство только по известной модели из module_models."""
         code = controller.module_models.get(sn)
-        model = get_module_model(code) if code is not None else None
+        try:
+            model = get_module_model(code) if code is not None else None
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("UJIN: get_module_model(%s) failed: %s", code, err)
+            model = None
 
         if not model:
-            # Нет в module_models (Discovery ещё не обработан) или кода нет в манифесте —
-            # устройство не создаём, данные модуля пропускаем до следующего Discovery
             self._remember_unknown_module(controller, sn, code)
             _LOGGER.debug(
                 "UJIN: telemetry for unknown module sn=%s (m=%s) skipped, "
@@ -493,6 +534,98 @@ class UjinHub:
         async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, sn)
         return sn_device
 
+    # ---------- Инбокс (config/ujin_inbox) ----------
+
+    def _inbox_dir(self) -> Path:
+        return Path(self.hass.config.config_dir) / "ujin_inbox"
+
+    def _inbox_path(self, name: str) -> Path:
+        return self._inbox_dir() / name
+
+    def _inbox_read(self, path: Path) -> dict[str, Any]:
+        if not path.is_file():
+            return {}
+        try:
+            doc = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return doc if isinstance(doc, dict) else {}
+
+    def _inbox_update(
+        self,
+        path: Path,
+        meta: dict[str, Any],
+        data: dict[str, Any],
+    ) -> None:
+        """Дописывает в файл только новые ключи. Существующие — не трогаем."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            doc = self._inbox_read(path)
+            existing = doc.get("data")
+            if not isinstance(existing, dict):
+                existing = {}
+            for k, v in data.items():
+                if k not in existing:
+                    existing[k] = v
+            for k, v in meta.items():
+                if v is not None and k not in ("first_seen", "last_seen", "imported"):
+                    doc[k] = v
+            doc["data"] = existing
+            now = datetime.now(timezone.utc).isoformat()
+            doc["last_seen"] = now
+            doc.setdefault("first_seen", now)
+            doc.setdefault("imported", False)
+            path.write_text(
+                json.dumps(doc, ensure_ascii=False, indent=2, default=str),
+                "utf-8",
+            )
+        except OSError as err:
+            _LOGGER.warning("UJIN: failed to write inbox %s: %s", path.name, err)
+
+    def _inbox_write_raw(self, serial: int, payload: dict[str, Any]) -> None:
+        try:
+            path = self._inbox_path(f"raw_{serial}.json")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+                "utf-8",
+            )
+        except OSError as err:
+            _LOGGER.warning("UJIN: failed to write raw inbox: %s", err)
+
+    def _find_controller_for(self, serial: int) -> tuple[int | None, int | None, str | None]:
+        """Находит контроллера, код m и модель контроллера для дочернего serial."""
+        for ctrl in self.devices.values():
+            if serial in ctrl.module_models:
+                return ctrl.serial, ctrl.module_models[serial], ctrl.model
+            if serial in ctrl.unknown_modules:
+                entry = ctrl.unknown_modules[serial]
+                m = entry.get("m") if isinstance(entry, dict) else None
+                return ctrl.serial, m, ctrl.model
+        return None, None, None
+
+    def _inbox_for_serial(self, serial: int, data: dict[str, Any]) -> None:
+        """Один файл на serial: {serial}.json."""
+        device = self.devices.get(serial)
+        model = device.model if device is not None else None
+        if model in ("UJIN device", "UJIN sensor"):
+            model = None
+
+        meta: dict[str, Any] = {"serial": serial}
+        if model:
+            meta["model"] = model
+
+        if device is not None and device.is_virtual:
+            ctrl_serial, mod_m, ctrl_model = self._find_controller_for(serial)
+            if ctrl_serial is not None:
+                meta["controller"] = ctrl_serial
+            if mod_m is not None:
+                meta["m"] = mod_m
+            if ctrl_model:
+                meta["controller_model"] = ctrl_model
+
+        self._inbox_update(self._inbox_path(f"{serial}.json"), meta, data)
+
     # ---------- Неизвестные модули ----------
 
     def _remember_unknown_module(
@@ -508,6 +641,20 @@ class UjinHub:
         if m is not None:
             entry["m"] = m
         self._notify_unknown_module(controller, sn, m)
+
+        meta = {
+            "serial": sn,
+            "m": m,
+            "controller": controller.serial,
+            "controller_model": controller.model,
+            "first_seen": entry["first_seen"],
+            "last_seen": entry["last_seen"],
+            "count": entry["count"],
+        }
+        try:
+            self._inbox_update(self._inbox_path(f"{sn}.json"), meta, {})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("UJIN: inbox update failed for %s: %s", sn, err)
 
     def _notify_unknown_module(
         self, controller: UjinDevice, sn: int, m: int | None
@@ -536,26 +683,13 @@ class UjinHub:
             self.hass, DOMAIN, f"unknown_module_{controller.serial}_{sn}"
         )
 
-    def _capture_unknown_packet(self, sn: int, data: dict[str, Any]) -> None:
-        """Пакет от неизвестного модуля: дописываем в файл только то,
-        что прислало устройство."""
-        path = Path(self.hass.config.config_dir) / f"ujin_unknown_{sn}.json"
-        doc: dict[str, Any] = {}
-        if path.exists():
-            try:
-                doc = json.loads(path.read_text("utf-8"))
-            except (OSError, ValueError):
-                doc = {}
-
-        doc.update(data)
-
-        try:
-            path.write_text(
-                json.dumps(doc, ensure_ascii=False, indent=2, default=str),
-                "utf-8",
-            )
-        except OSError as err:
-            _LOGGER.warning("UJIN: не удалось записать %s: %s", path, err)
+    def save_raw_packet(self, serial: int) -> str | None:
+        device = self.devices.get(serial)
+        if device is None or not device.last_raw_packet:
+            _LOGGER.warning("UJIN: no raw packet for device %s", serial)
+            return None
+        self._inbox_write_raw(serial, device.last_raw_packet)
+        return str(self._inbox_path(f"raw_{serial}.json"))
 
     # ---------- Зеркалирование и диспетчеризация ----------
 

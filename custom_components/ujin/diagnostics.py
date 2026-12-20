@@ -27,7 +27,8 @@ async def async_get_config_entry_diagnostics(
                 "last_seen": device.last_seen.isoformat(),
                 "available": device.available,
                 "signals": device.signals,
-                "last_raw": device.last_raw,  # <-- Вот он, полный сырой JSON
+                "last_raw": device.last_raw,
+                "last_raw_packet": device.last_raw_packet,
             }
             for serial, device in hub.devices.items()
         }

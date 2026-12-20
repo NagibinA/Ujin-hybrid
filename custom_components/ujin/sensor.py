@@ -1,6 +1,7 @@
 """Sensor platform for Ujin Smart Home."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -21,7 +22,9 @@ from .const import (
     SIGNAL_DEVICE_ADDED,
 )
 from .entity import UjinEntity
-from .manifest_entities import is_known_model, manifest_specs
+from .manifest_entity_base import UjinManifestEntity
+from .manifest_time import resolve_utc_offset, sensor_native_value
+from .platform_helpers import async_setup_manifest_platforms
 
 
 def _as_float(value: Any) -> float | None:
@@ -32,6 +35,18 @@ def _as_float(value: Any) -> float | None:
     if number != number or number in (float("inf"), float("-inf")):
         return None
     return number
+
+
+def _resolve_device_class(name: str | None) -> SensorDeviceClass | None:
+    if not name:
+        return None
+    member = getattr(SensorDeviceClass, str(name).upper(), None)
+    if member is not None:
+        return member
+    for candidate in SensorDeviceClass:
+        if candidate.value == str(name).lower():
+            return candidate
+    return None
 
 
 async def async_setup_entry(
@@ -45,17 +60,16 @@ async def async_setup_entry(
     entities: dict[str, Any] = {}
 
     @callback
-    def add_device_entities() -> None:
+    def add_service_sensors() -> None:
         hass.loop.call_soon_threadsafe(
-            hass.async_create_task, _async_add_device_entities()
+            hass.async_create_task, _async_add_service_sensors()
         )
 
-    async def _async_add_device_entities() -> None:
+    async def _async_add_service_sensors() -> None:
         new_entities = []
         for dev in coordinator.data or []:
             signals = dev.get("signals", {})
-            
-            # Диагностика создается для всех устройств
+
             diag_uid = f"{dev['id']}_diagnostics"
             if diag_uid not in entities:
                 ent_diag = UjinDiagnosticsSensor(coordinator, dev, hub, entry.entry_id)
@@ -75,87 +89,78 @@ async def async_setup_entry(
                 entities[unique_id] = ent
                 new_entities.append(ent)
 
-            if not is_known_model(dev.get("_model")):
-                continue
-
-            # Манифестные сенсоры
-            for spec in manifest_specs(dev, "sensors"):
-                if spec.unique_id in entities:
-                    continue
-                dev_class = (
-                    getattr(SensorDeviceClass, spec.device_class)
-                    if spec.device_class else None
-                )
-                ent = UjinSensor(
-                    coordinator, dev, hub, entry.entry_id, spec,
-                    device_class=dev_class,
-                )
-                entities[spec.unique_id] = ent
-                new_entities.append(ent)
-
-            # Манифестные счетчики
-            for spec in manifest_specs(dev, "meters"):
-                if spec.unique_id in entities:
-                    continue
-                dev_class = (
-                    getattr(SensorDeviceClass, spec.device_class)
-                    if spec.device_class else None
-                )
-                state_class = (
-                    getattr(SensorStateClass, spec.state_class)
-                    if spec.state_class else SensorStateClass.TOTAL_INCREASING
-                )
-                ent = UjinMeterSensor(
-                    coordinator, dev, hub, entry.entry_id, spec,
-                    device_class=dev_class, state_class=state_class,
-                )
-                entities[spec.unique_id] = ent
-                new_entities.append(ent)
-
         if new_entities:
             async_add_entities(new_entities)
 
-    add_device_entities()
+    add_service_sensors()
     entry.async_on_unload(
         async_dispatcher_connect(
-            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_device_entities()
+            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_service_sensors()
         )
     )
-    entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
+    entry.async_on_unload(coordinator.async_add_listener(add_service_sensors))
+
+    def factory(spec, coordinator, dev, hub, entry_id):
+        return UjinSensor(coordinator, dev, hub, entry_id, spec)
+
+    def meter_factory(spec, coordinator, dev, hub, entry_id):
+        dev_class = _resolve_device_class(spec.device_class)
+        state_class = (
+            getattr(SensorStateClass, spec.state_class)
+            if spec.state_class else SensorStateClass.TOTAL_INCREASING
+        )
+        return UjinMeterSensor(
+            coordinator, dev, hub, entry_id, spec,
+            device_class=dev_class, state_class=state_class,
+        )
+
+    await async_setup_manifest_platforms(
+        hass, entry, async_add_entities,
+        [("sensors", factory), ("meters", meter_factory)],
+    )
 
 
-class UjinSensor(UjinEntity, SensorEntity):
-    def __init__(self, coordinator, dev, hub, entry_id, spec, device_class=None):
+class UjinSensor(UjinManifestEntity, SensorEntity):
+    def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
+        self._init_manifest(spec)
         self._signal_key = spec.signal
-        self._attr_unique_id = spec.unique_id
-        self._is_cloud = spec.cloud
-        if spec.name:
-            self._attr_name = spec.name
-        elif spec.translation_key:
-            self._attr_translation_key = spec.translation_key
-        self._attr_device_class = device_class
+
+        is_ts = bool(
+            getattr(spec, "timestamp", False)
+            or (spec.device_class or "").lower() == "timestamp"
+        )
+        self._is_text_time = bool(is_ts and spec.text)
+        self._is_timestamp = bool(is_ts and not spec.text)
+
+        if self._is_timestamp:
+            self._attr_device_class = _resolve_device_class(spec.device_class)
+            self._attr_state_class = None
+        elif self._is_text_time:
+            self._attr_device_class = None
+            self._attr_state_class = None
+        else:
+            self._attr_device_class = _resolve_device_class(spec.device_class)
+            if self._attr_device_class is not None:
+                self._attr_state_class = SensorStateClass.MEASUREMENT
+
         self._attr_native_unit_of_measurement = spec.unit
-        if device_class is not None:
-            self._attr_state_class = SensorStateClass.MEASUREMENT
-        if spec.category == "diagnostic":
-            self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        if spec.icon:
-            self._attr_icon = spec.icon
         self._value_map = spec.value_map
         self._is_text = spec.text
 
     @property
-    def native_value(self) -> str | float | None:
+    def native_value(self) -> str | float | datetime | None:
         raw_val = self._signals.get(self._signal_key)
         if raw_val is None:
             return None
-            
-        # Если это текстовый сенсор, возвращаем строку как есть
+
+        if self._is_timestamp or self._is_text_time:
+            offset = resolve_utc_offset(self._spec, self._signals)
+            return sensor_native_value(self._spec, raw_val, offset_minutes=offset)
+
         if self._is_text:
             return str(raw_val)
-            
-        # Применяем словарь, если он есть
+
         if self._value_map:
             try:
                 int_val = int(raw_val)
@@ -163,7 +168,7 @@ class UjinSensor(UjinEntity, SensorEntity):
                     return self._value_map[str(int_val)]
             except (ValueError, TypeError):
                 pass
-                
+
         return _as_float(raw_val)
 
 

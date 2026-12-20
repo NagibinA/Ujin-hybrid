@@ -10,14 +10,12 @@ from homeassistant.components.light import (
     LightEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import async_send_device_changes
-from .const import DOMAIN, SIGNAL_DEVICE_ADDED
-from .entity import UjinEntity
-from .manifest_entities import is_known_model, manifest_specs
+from .manifest_entity_base import UjinManifestEntity
+from .platform_helpers import async_setup_manifest_platform
 
 
 def _to_int(value: Any) -> int:
@@ -32,60 +30,19 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    data = hass.data[DOMAIN][entry.entry_id]
-    coordinator = data["coordinator"]
-    hub = data.get("hub")
-    entities: dict[str, Any] = {}
-
-    @callback
-    def add_device_entities() -> None:
-        hass.loop.call_soon_threadsafe(
-            hass.async_create_task, _async_add_device_entities()
-        )
-
-    async def _async_add_device_entities() -> None:
-        new_entities = []
-        for dev in coordinator.data or []:
-            if not is_known_model(dev.get("_model")):
-                continue
-
-            for spec in manifest_specs(dev, "lights"):
-                if spec.unique_id in entities:
-                    continue
-                
-                ent = UjinDimmerLight(
-                    coordinator, dev, hub, entry.entry_id, spec,
-                )
-                entities[spec.unique_id] = ent
-                new_entities.append(ent)
-
-        if new_entities:
-            async_add_entities(new_entities)
-
-    add_device_entities()
-    entry.async_on_unload(
-        async_dispatcher_connect(
-            hass, SIGNAL_DEVICE_ADDED, lambda _serial: add_device_entities()
-        )
+    await async_setup_manifest_platform(
+        hass, entry, async_add_entities, "lights",
+        lambda spec, coordinator, dev, hub, entry_id: UjinDimmerLight(
+            coordinator, dev, hub, entry_id, spec
+        ),
     )
-    entry.async_on_unload(coordinator.async_add_listener(add_device_entities))
 
 
-class UjinDimmerLight(UjinEntity, LightEntity):
+class UjinDimmerLight(UjinManifestEntity, LightEntity):
     def __init__(self, coordinator, dev, hub, entry_id, spec):
         super().__init__(coordinator, dev, hub, entry_id)
-        self._signal = spec.signal
+        self._init_manifest(spec, fallback_name=f"Light {spec.signal}")
         self._max_key = spec.brightness_max_key
-        self._attr_unique_id = spec.unique_id
-        self._is_cloud = spec.cloud
-        if spec.name:
-            self._attr_name = spec.name
-        elif spec.translation_key:
-            self._attr_translation_key = spec.translation_key
-        else:
-            self._attr_name = f"Light {self._signal}"
-        if spec.icon:
-            self._attr_icon = spec.icon
 
     @property
     def _is_dimming_enabled(self) -> bool:

@@ -40,16 +40,17 @@ from .debug_log import setup_file_logging
 from .hub import UjinHub
 from .manifest_entities import (
     async_get_manifest,
-    async_reconcile_manifest_entities,
     manifest_device_name,
 )
+from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.7.0-editor (2026-12-07)"
+INTEGRATION_BUILD = "4.8.0-editor (2026-12-17)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
+_SIGNAL_HINTS_PATH = Path(__file__).parent / "signal_hints.json"
 _FRONTEND_DIR = Path(__file__).parent / "frontend"
 _TRANSLATIONS_RU = Path(__file__).parent / "translations" / "ru.json"
 _STRINGS_JSON = Path(__file__).parent / "strings.json"
@@ -196,6 +197,56 @@ async def _async_register_translations_view(hass: HomeAssistant) -> None:
     hass.http.register_view(UjinTranslationsView())
     hass.data["ujin_translations_view_registered"] = True
     _LOGGER.info("UJIN: translations API registered at /api/ujin/translations")
+
+
+# ---------- HTTP API для базы сигналов ----------
+
+class UjinSignalHintsView(HomeAssistantView):
+    """GET/POST /api/ujin/signal_hints — чтение и запись базы сигналов."""
+
+    url = "/api/ujin/signal_hints"
+    name = "api:ujin:signal_hints"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        if not _SIGNAL_HINTS_PATH.exists():
+            return web.json_response({})
+        try:
+            content = await hass.async_add_executor_job(
+                _SIGNAL_HINTS_PATH.read_text, "utf-8"
+            )
+            return web.json_response(json.loads(content))
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to read signal_hints: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "signal_hints must be an object"}, status=400)
+        try:
+            text = json.dumps(data, indent=2, ensure_ascii=False)
+            await hass.async_add_executor_job(
+                _SIGNAL_HINTS_PATH.write_text, text, "utf-8"
+            )
+            _LOGGER.info("UJIN: signal_hints saved via editor")
+            return web.json_response({"ok": True})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save signal_hints: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+async def _async_register_signal_hints_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_signal_hints_view_registered"):
+        return
+    hass.http.register_view(UjinSignalHintsView())
+    hass.data["ujin_signal_hints_view_registered"] = True
+    _LOGGER.info("UJIN: signal_hints API registered at /api/ujin/signal_hints")
 
 
 # ---------- HTTP API для фото устройств ----------
@@ -357,6 +408,131 @@ async def _async_copy_device_photos(hass: HomeAssistant) -> None:
     hass.data["ujin_photos_copied"] = True
 
 
+# ---------- HTTP API для инбокса ----------
+
+def _inbox_dir(hass: HomeAssistant) -> Path:
+    return Path(hass.config.config_dir) / "ujin_inbox"
+
+
+class UjinInboxView(HomeAssistantView):
+    """GET/POST/DELETE /api/ujin/inbox — список, чтение, загрузка, удаление."""
+
+    url = "/api/ujin/inbox"
+    name = "api:ujin:inbox"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        inbox = _inbox_dir(hass)
+        name = (request.query.get("name") or "").strip()
+
+        if name:
+            safe = _SAFE_NAME_RE.sub("_", name)
+            path = inbox / safe
+            if not path.is_file():
+                return web.json_response({"error": "not found"}, status=404)
+            try:
+                text = await hass.async_add_executor_job(path.read_text, "utf-8")
+                try:
+                    content = json.loads(text)
+                except ValueError:
+                    content = text
+                return web.json_response({"name": safe, "content": content})
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("UJIN: failed to read inbox %s: %s", safe, err)
+                return web.json_response({"error": str(err)}, status=500)
+
+        def _list() -> list[dict[str, Any]]:
+            if not inbox.is_dir():
+                return []
+            out = []
+            for p in sorted(inbox.iterdir()):
+                if p.is_file():
+                    st = p.stat()
+                    out.append({
+                        "name": p.name,
+                        "size": st.st_size,
+                        "mtime": st.st_mtime,
+                        "path": f"/api/ujin/inbox?name={p.name}",
+                    })
+            return out
+
+        try:
+            files = await hass.async_add_executor_job(_list)
+            return web.json_response({"files": files})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to list inbox: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+
+        name = str(data.get("name") or "").strip()
+        content = data.get("content")
+        if not name or content is None:
+            return web.json_response({"error": "name and content required"}, status=400)
+
+        safe = _SAFE_NAME_RE.sub("_", name)
+        if not safe.endswith(".json"):
+            safe += ".json"
+
+        inbox = _inbox_dir(hass)
+
+        def _write() -> str:
+            inbox.mkdir(parents=True, exist_ok=True)
+            dst = inbox / safe
+            if isinstance(content, (dict, list)):
+                dst.write_text(json.dumps(content, ensure_ascii=False, indent=2), "utf-8")
+            else:
+                dst.write_text(str(content), "utf-8")
+            return dst.name
+
+        try:
+            final_name = await hass.async_add_executor_job(_write)
+            _LOGGER.info("UJIN: inbox file saved: %s", final_name)
+            return web.json_response({"ok": True, "name": final_name})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save inbox file: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def delete(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        raw_name = (request.query.get("name") or "").strip()
+        if not raw_name:
+            return web.json_response({"error": "name required"}, status=400)
+        safe = _SAFE_NAME_RE.sub("_", raw_name)
+        inbox = _inbox_dir(hass)
+
+        def _delete() -> bool:
+            dst = inbox / safe
+            if dst.is_file():
+                dst.unlink()
+                return True
+            return False
+
+        try:
+            removed = await hass.async_add_executor_job(_delete)
+            if not removed:
+                return web.json_response({"error": "not found"}, status=404)
+            _LOGGER.info("UJIN: inbox file deleted: %s", safe)
+            return web.json_response({"ok": True, "name": safe})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to delete inbox file: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+async def _async_register_inbox_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_inbox_view_registered"):
+        return
+    hass.http.register_view(UjinInboxView())
+    hass.data["ujin_inbox_view_registered"] = True
+    _LOGGER.info("UJIN: inbox API registered at /api/ujin/inbox")
+
+
 # ---------- Панель редактора ----------
 
 async def _async_register_editor_static(hass: HomeAssistant) -> None:
@@ -416,7 +592,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await _async_register_manifest_view(hass)
     await _async_register_translations_view(hass)
+    await _async_register_signal_hints_view(hass)
     await _async_register_photos_view(hass)
+    await _async_register_inbox_view(hass)
     await _async_copy_device_photos(hass)
     await _async_register_editor_static(hass)
 
