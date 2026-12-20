@@ -51,6 +51,7 @@ SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
 _SIGNAL_HINTS_PATH = Path(__file__).parent / "signal_hints.json"
+_TYPE_FIELDS_PATH = Path(__file__).parent / "type_fields.json"
 _FRONTEND_DIR = Path(__file__).parent / "frontend"
 _TRANSLATIONS_RU = Path(__file__).parent / "translations" / "ru.json"
 _STRINGS_JSON = Path(__file__).parent / "strings.json"
@@ -247,6 +248,56 @@ async def _async_register_signal_hints_view(hass: HomeAssistant) -> None:
     hass.http.register_view(UjinSignalHintsView())
     hass.data["ujin_signal_hints_view_registered"] = True
     _LOGGER.info("UJIN: signal_hints API registered at /api/ujin/signal_hints")
+
+
+# ---------- HTTP API для полей по типам ----------
+
+class UjinTypeFieldsView(HomeAssistantView):
+    """GET/POST /api/ujin/type_fields — чтение и запись карты полей по типам."""
+
+    url = "/api/ujin/type_fields"
+    name = "api:ujin:type_fields"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        if not _TYPE_FIELDS_PATH.exists():
+            return web.json_response({})
+        try:
+            content = await hass.async_add_executor_job(
+                _TYPE_FIELDS_PATH.read_text, "utf-8"
+            )
+            return web.json_response(json.loads(content))
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to read type_fields: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+        if not isinstance(data, dict):
+            return web.json_response({"error": "type_fields must be an object"}, status=400)
+        try:
+            text = json.dumps(data, indent=2, ensure_ascii=False)
+            await hass.async_add_executor_job(
+                _TYPE_FIELDS_PATH.write_text, text, "utf-8"
+            )
+            _LOGGER.info("UJIN: type_fields saved via editor")
+            return web.json_response({"ok": True})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save type_fields: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+async def _async_register_type_fields_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_type_fields_view_registered"):
+        return
+    hass.http.register_view(UjinTypeFieldsView())
+    hass.data["ujin_type_fields_view_registered"] = True
+    _LOGGER.info("UJIN: type_fields API registered at /api/ujin/type_fields")
 
 
 # ---------- HTTP API для фото устройств ----------
@@ -593,6 +644,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_register_manifest_view(hass)
     await _async_register_translations_view(hass)
     await _async_register_signal_hints_view(hass)
+    await _async_register_type_fields_view(hass)
     await _async_register_photos_view(hass)
     await _async_register_inbox_view(hass)
     await _async_copy_device_photos(hass)

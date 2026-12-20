@@ -285,8 +285,7 @@
       "device_class": "VOLTAGE",
       "unit": "V",
       "state_class": "MEASUREMENT",
-      "reason": "Не подтверждено.",
-      "unclear": true
+      "reason": "Не подтверждено."
     },
     "TREG_AIR": {
       "type": "sensor",
@@ -529,8 +528,7 @@
       "name_key": "child_lock",
       "category": "config",
       "icon": "mdi:lock",
-      "reason": "Не подтверждено.",
-      "unclear": true
+      "reason": "Не подтверждено."
     },
     "BPS": {
       "type": "switch",
@@ -1120,9 +1118,10 @@
       "signal": "push-w1",
       "name": "Последнее нажатие кнопки 1 в",
       "device_class": "timestamp",
-      "utc": "time-utc",
       "text": true,
-      "icon": "phu:button"
+      "icon": "phu:button",
+      "timestamp": true,
+      "utc": 180
     },
     "PUSH_TIME1": {
       "type": "binary_sensor",
@@ -1245,7 +1244,23 @@
       "type": "sensor",
       "signal": "pir-time",
       "name": "Время движения",
-      "category": "diagnostic"
+      "category": "diagnostic",
+      "text": true,
+      "timestamp": true
+    },
+    "IN1T": {
+      "type": "sensor",
+      "signal": "in1t",
+      "name": "Время сработки входа 1",
+      "text": true,
+      "timestamp": true
+    },
+    "IN2T": {
+      "type": "sensor",
+      "signal": "in2t",
+      "name": "Время сработки входа 2",
+      "text": true,
+      "timestamp": true
     }
   },
   "sensor_rf": {
@@ -1297,7 +1312,9 @@
         "IN2"
       ],
       "sensors": [
-        "RSSI"
+        "RSSI",
+        "IN1T",
+        "IN2T"
       ],
       "meters": [],
       "numbers": [],
@@ -2573,8 +2590,8 @@
       ],
       "binary_sensors": [
         "PIR_NO_CLOUD",
-        "PUSH_T1",
-        "PUSH_T2"
+        "PUSH_TIME1",
+        "PUSH_TIME2"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -2967,7 +2984,8 @@
       "sensors": [
         "LQI",
         "BLE_TYPE",
-        "BTN_C1"
+        "BTN_C1",
+        "PUSH_TIME"
       ],
       "meters": [],
       "numbers": [],
@@ -2978,14 +2996,10 @@
       "selects": [],
       "texts": [],
       "covers": [],
-      "unclear": [
-        {
-          "signal": "push-w1",
-          "reason": "Время последнего нажатия кнопки (метка времени)."
-        }
-      ]
+      "unclear": []
     },
-    "versions": {}
+    "versions": {},
+    "photo": "/local/ujin/m1593.png"
   },
   "zgb_ts0202": {
     "device_name": "Motion sensor",
