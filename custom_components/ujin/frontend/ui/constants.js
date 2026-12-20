@@ -89,3 +89,51 @@ export const SEC_TO_DOMAIN = {
   texts: "text",
   covers: "cover"
 };
+
+// Какие поля показывать для каждого type (для форм шаблона и сущности).
+// Общие поля (signal, name, name_key, category, icon, cloud, enabled_by, inverted_by)
+// могут добавляться отдельно, если нужны.
+export const TYPE_FIELDS = {
+  sensor: [
+    "signal", "name", "name_key", "category", "icon",
+    "device_class", "unit", "state_class", "value_map",
+    "text", "timestamp", "utc", "enabled_by", "cloud",
+  ],
+  binary_sensor: [
+    "signal", "name", "name_key", "category", "icon",
+    "device_class", "reset_after", "enabled_by", "inverted_by", "cloud",
+  ],
+  switch: [
+    "signal", "name", "name_key", "category", "icon",
+    "inverted_by", "enabled_by", "cloud",
+  ],
+  light: [
+    "signal", "name", "name_key", "category", "icon",
+    "brightness_max_key", "cloud",
+  ],
+  valve: [
+    "signal", "name", "name_key", "category", "icon",
+    "alarm_key", "inverted_by", "cloud",
+  ],
+  number: [
+    "signal", "name", "name_key", "category", "icon",
+    "min", "max", "step", "cloud",
+  ],
+  select: [
+    "signal", "name", "name_key", "category", "icon",
+    "options", "cloud",
+  ],
+  button: [
+    "signal", "name", "name_key", "category", "icon", "cloud",
+  ],
+  climate: [
+    "signal", "name", "name_key", "category", "icon",
+    "features", "cloud",
+  ],
+  text: [
+    "signal", "name", "name_key", "category", "icon", "cloud",
+  ],
+  cover: [
+    "signal", "name", "name_key", "category", "icon", "cloud",
+  ],
+};

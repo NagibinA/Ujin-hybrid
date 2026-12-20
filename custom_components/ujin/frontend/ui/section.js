@@ -12,7 +12,7 @@ export function renderSection(host, devKey, containerType, versionId, sec, list)
 
   const addBtn = `
     <span class="actions">
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addRef('${devKey}','${containerType}','${versionId || ""}','${sec}')">+ сигнал</button>
+      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openChooseTemplate('${devKey}','${containerType}','${versionId || ""}','${sec}')">+ сигнал</button>
     </span>
   `;
 

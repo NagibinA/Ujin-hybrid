@@ -1,8 +1,9 @@
 // ui/templates.js
 import {
-  TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_TO_DOMAIN
+  TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_TO_DOMAIN, TYPE_FIELDS
 } from "./constants.js";
-import { esc, renderSelect, getTranslation } from "./helpers.js";
+import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey } from "./helpers.js";
+import { renderClimateFeatures } from "./climate_features.js";
 
 export function renderTemplates(host) {
   const templates = (host.manifest && host.manifest._templates) || {};
@@ -14,7 +15,7 @@ export function renderTemplates(host) {
       <span class="tri">${collapsed ? "▶" : "▼"}</span>
       <b>Шаблоны</b>
       <span class="key">${keys.length}</span>
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addTemplate()">+ шаблон</button>
+      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addTemplate()">создать шаблон</button>
     </div>
   `;
 
@@ -34,6 +35,7 @@ export function renderTemplates(host) {
     const tpl = templates[tplKey];
     const isOpen = host.openTemplates.has(tplKey);
     const badge = tpl.unclear ? `<span class="badge unclear">unclear</span>` : "";
+    const roleBadge = tpl.role === "key" ? `<span class="badge usage">key</span>` : "";
     const typeBadge = tpl.type ? `<span class="badge">${tpl.type}</span>` : "";
     const sig = tpl.signal || "—";
     const usage = host._templateUsage(tplKey).length;
@@ -48,6 +50,7 @@ export function renderTemplates(host) {
           <span class="sig">${tplKey}</span>
           <span class="key">${sig}</span>
           ${typeBadge}
+          ${roleBadge}
           ${badge}
           ${usageBadge}
           <span class="actions">
@@ -62,7 +65,7 @@ export function renderTemplates(host) {
   return `
     <div class="card">
       ${head}
-      <div class="dev-body">${itemsHtml}</div>
+      <div class="dev-body scroll-block">${itemsHtml}</div>
     </div>
   `;
 }
@@ -70,7 +73,6 @@ export function renderTemplates(host) {
 function renderTemplateValueMap(host, tplKey, tpl) {
   const map = (tpl.value_map && typeof tpl.value_map === "object") ? tpl.value_map : {};
   const keys = Object.keys(map);
-
   let rows = "";
   for (const k of keys) {
     rows += `
@@ -84,10 +86,9 @@ function renderTemplateValueMap(host, tplKey, tpl) {
       </div>
     `;
   }
-
   return `
     <div class="field" style="flex-direction: column; align-items: flex-start;">
-      <label>value_map</label>
+      <label title="value_map">Соответствие значений</label>
       <div style="width:100%;">
         ${rows || '<div class="hint">пусто</div>'}
         <button class="small"
@@ -99,26 +100,24 @@ function renderTemplateValueMap(host, tplKey, tpl) {
 
 function renderTemplateOptions(host, tplKey, tpl) {
   const list = Array.isArray(tpl.options) ? tpl.options : [];
-
   let rows = "";
   list.forEach((o, oi) => {
     const val = o && o.value !== undefined ? o.value : "";
     const label = o && o.label !== undefined ? o.label : "";
     rows += `
       <div class="kv-row">
-        <input class="kv-key" type="text" value="${esc(val)}" placeholder="value"
+        <input class="kv-key" type="text" value="${esc(val)}" placeholder="значение"
           onchange="this.getRootNode().host.updateOptionField(null,null,null,null,null,'${tplKey}',${oi},'value',this.value)">
-        <input class="kv-val" type="text" value="${esc(label)}" placeholder="label"
+        <input class="kv-val" type="text" value="${esc(label)}" placeholder="подпись"
           onchange="this.getRootNode().host.updateOptionField(null,null,null,null,null,'${tplKey}',${oi},'label',this.value)">
         <button class="small danger"
           onclick="this.getRootNode().host.deleteOption(null,null,null,null,null,'${tplKey}',${oi})">✕</button>
       </div>
     `;
   });
-
   return `
     <div class="field" style="flex-direction: column; align-items: flex-start;">
-      <label>options</label>
+      <label title="options">Варианты выбора</label>
       <div style="width:100%;">
         ${rows || '<div class="hint">пусто</div>'}
         <button class="small"
@@ -128,57 +127,118 @@ function renderTemplateOptions(host, tplKey, tpl) {
   `;
 }
 
+function renderTemplateRefSelect(host, tplKey, field, current, knownList) {
+  const upd = `this.getRootNode().host.updateTemplate('${tplKey}'`;
+  const cur = current === undefined || current === null ? "" : String(current);
+  const select = renderRefKey(host, field, cur, knownList, `${upd},'${field}',this.value)`);
+
+  const labels = {
+    enabled_by: "Включается по",
+    inverted_by: "Инвертируется по",
+    brightness_max_key: "Ключ макс. яркости",
+    alarm_key: "Ключ тревоги",
+    utc: "Смещение UTC",
+  };
+  const label = labels[field] || field;
+
+  return `
+    <div class="field"><label title="${field}">${esc(label)}</label>
+      ${select}
+      <input type="text" value="${esc(cur)}" placeholder="или вручную"
+        onchange="${upd},'${field}',this.value)" style="max-width:130px;">
+    </div>
+  `;
+}
+
 function renderTemplateFields(host, tplKey, tpl) {
   const upd = `this.getRootNode().host.updateTemplate('${tplKey}'`;
-  const updJson = `this.getRootNode().host.updateTemplateJson('${tplKey}'`;
-
   const name = tpl.name || "";
   const nameKey = tpl.name_key || "";
   const domain = TYPE_TO_DOMAIN[tpl.type] || tpl.type || "";
   const translation = getTranslation(host, domain, nameKey);
+  const knownList = collectKnownSignals(host.manifest);
+  const type = tpl.type || "sensor";
+  const fields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor;
+  const has = (f) => fields.includes(f);
 
-  let html = `
-    <div class="field"><label>type</label>${renderSelect(TYPES, tpl.type, `${upd},'type',this.value)`)}</div>
-    <div class="field"><label>signal</label><input type="text" value="${tpl.signal || ""}" onchange="${upd},'signal',this.value)"></div>
-    <div class="field"><label>name</label><input type="text" value="${name}" onchange="${upd},'name',this.value)"></div>
-    <div class="field"><label>name_key</label><input type="text" value="${nameKey}" onchange="${upd},'name_key',this.value)"></div>
+  let fieldsHtml = `
+    <div class="field"><label title="ключ шаблона">Ключ шаблона</label>
+      <input type="text" value="${esc(tplKey)}"
+        onchange="this.getRootNode().host.renameTemplate('${tplKey}', this.value)">
+    </div>
+    <div class="field"><label title="type">Тип</label>${renderSelect(TYPES, tpl.type, `${upd},'type',this.value); this.getRootNode().host.renderTemplates()`)}</div>
+    <div class="field"><label title="role">Роль: ключ</label>
+      <input type="checkbox" ${tpl.role === "key" ? "checked" : ""}
+        onchange="${upd},'role', this.checked ? 'key' : 'entity')">
+    </div>
+    <div class="field"><label title="signal">Сигнал</label><input type="text" value="${esc(tpl.signal || "")}" onchange="${upd},'signal',this.value)"></div>
+    <div class="field"><label title="name">Название</label><input type="text" value="${esc(name)}" onchange="${upd},'name',this.value)"></div>
+    <div class="field"><label title="name_key">Ключ перевода</label><input type="text" value="${esc(nameKey)}" onchange="${upd},'name_key',this.value)"></div>
     <div class="field">
-      <label>Перевод</label>
+      <label title="перевод по name_key">Перевод</label>
       ${
         nameKey
-          ? `<input type="text" value="${translation}" placeholder="Введите перевод для ${domain}.${nameKey}"
-              onchange="this.getRootNode().host.updateTranslation('${domain}', '${nameKey}', this.value)">
-             ${translation ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${translation}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`}`
-          : `<span class="hint" style="color:#b7791f;">сначала задайте name_key</span>`
+          ? `<input type="text" value="${esc(translation)}" placeholder="Введите перевод для ${esc(domain)}.${esc(nameKey)}"
+              onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value)">
+             ${translation ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translation)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`}`
+          : `<span class="hint" style="color:#b7791f;">сначала задайте ключ перевода</span>`
       }
     </div>
-    <div class="field"><label>category</label>${renderSelect(CATEGORIES, tpl.category, `${upd},'category',this.value)`)}</div>
+    <div class="field"><label title="category">Категория</label>${renderSelect(CATEGORIES, tpl.category, `${upd},'category',this.value)`)}</div>
     <div class="field">
-      <label>icon</label>
+      <label title="icon">Иконка</label>
       <div style="flex:1; min-width:0;">
-        <ha-icon-picker value="${tpl.icon || ""}" onchange="${upd},'icon',this.value)"></ha-icon-picker>
+        <ha-icon-picker
+          data-icon-kind="template"
+          data-icon-key="${esc(tplKey)}"
+          value="${esc(tpl.icon || "")}"></ha-icon-picker>
       </div>
     </div>
-    <div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, tpl.device_class, `${upd},'device_class',this.value)`)}</div>
-    <div class="field"><label>unit</label>${renderSelect(UNITS, tpl.unit, `${upd},'unit',this.value)`)}</div>
-    <div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, tpl.state_class, `${upd},'state_class',this.value)`)}</div>
-    <div class="field"><label>text</label><input type="checkbox" ${tpl.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>
-    <div class="field"><label>cloud</label><input type="checkbox" ${tpl.cloud ? "checked" : ""} onchange="${upd},'cloud',this.checked)"></div>
-    <div class="field"><label>unclear</label><input type="checkbox" ${tpl.unclear ? "checked" : ""} onchange="${upd},'unclear',this.checked)"></div>
-    <div class="field"><label>reason</label><input type="text" value="${tpl.reason || ""}" onchange="${upd},'reason',this.value)"></div>
+    <div class="field">
+      <label title="icon">Иконка (вручную)</label>
+      <input type="text" value="${esc(tpl.icon || "")}" placeholder="mdi:..."
+        data-icon-manual-kind="template"
+        data-icon-manual-key="${esc(tplKey)}"
+        onchange="${upd},'icon',this.value); this.getRootNode().host._syncIconUi('template','${esc(tplKey)}',this.value)">
+    </div>
   `;
 
-  if (tpl.value_map) html += renderTemplateValueMap(host, tplKey, tpl);
-  if (tpl.options) html += renderTemplateOptions(host, tplKey, tpl);
-  if (tpl.features) {
-    html += `
-      <div class="field" style="flex-direction:column;align-items:flex-start;">
-        <label>features (JSON)</label>
-        <textarea class="json-area" rows="8"
-          onchange="${updJson},'features',this.value)">${JSON.stringify(tpl.features, null, 2)}</textarea>
-      </div>
-    `;
-  }
+  if (has("device_class")) fieldsHtml += `<div class="field"><label title="device_class">Класс устройства</label>${renderSelect(DEVICE_CLASSES, tpl.device_class, `${upd},'device_class',this.value)`)}</div>`;
+  if (has("unit")) fieldsHtml += `<div class="field"><label title="unit">Единица измерения</label>${renderSelect(UNITS, tpl.unit, `${upd},'unit',this.value)`)}</div>`;
+  if (has("state_class")) fieldsHtml += `<div class="field"><label title="state_class">Класс состояния</label>${renderSelect(STATE_CLASSES, tpl.state_class, `${upd},'state_class',this.value)`)}</div>`;
 
-  return html;
+  if (has("value_map") && tpl.value_map) fieldsHtml += renderTemplateValueMap(host, tplKey, tpl);
+  if (has("options") && tpl.options) fieldsHtml += renderTemplateOptions(host, tplKey, tpl);
+  if (has("features") && tpl.features) fieldsHtml += renderClimateFeatures(host, null, null, null, null, null, tplKey, tpl.features);
+
+  if (has("enabled_by")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "enabled_by", tpl.enabled_by, knownList);
+  if (has("inverted_by")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "inverted_by", tpl.inverted_by, knownList);
+  if (has("brightness_max_key")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "brightness_max_key", tpl.brightness_max_key, knownList);
+  if (has("alarm_key")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "alarm_key", tpl.alarm_key, knownList);
+  if (has("text")) fieldsHtml += `<div class="field"><label title="text">Текст</label><input type="checkbox" ${tpl.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>`;
+  if (has("timestamp")) fieldsHtml += `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${tpl.timestamp ? "checked" : ""} onchange="${upd},'timestamp',this.checked)"></div>`;
+  if (has("utc")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "utc", tpl.utc, knownList);
+  if (has("reset_after") && type === "binary_sensor") fieldsHtml += `
+    <div class="field"><label title="reset_after">Импульс, мс</label>
+      <input type="number" step="1" min="0" value="${tpl.reset_after ?? ""}"
+        onchange="${upd},'reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
+    </div>
+  `;
+  if (has("cloud")) fieldsHtml += `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${tpl.cloud ? "checked" : ""} onchange="${upd},'cloud',this.checked)"></div>`;
+  fieldsHtml += `<div class="field"><label title="unclear">Не подтверждено</label><input type="checkbox" ${tpl.unclear ? "checked" : ""} onchange="${upd},'unclear',this.checked)"></div>`;
+  fieldsHtml += `<div class="field"><label title="reason">Причина</label><input type="text" value="${esc(tpl.reason || "")}" onchange="${upd},'reason',this.value)"></div>`;
+
+  const jsonText = JSON.stringify(tpl, null, 2);
+  return `
+    <div class="tpl-split">
+      <div class="tpl-fields">${fieldsHtml}</div>
+      <div class="tpl-json">
+        <div class="meta-title">JSON шаблона</div>
+        <textarea class="json-area" rows="16" data-json-key="${esc(tplKey)}"
+          onchange="this.getRootNode().host.applyTemplateJson('${tplKey}', this.value)">${esc(jsonText)}</textarea>
+        <button class="small"
+          onclick="this.getRootNode().host.applyTemplateJson('${tplKey}', this.closest('.tpl-json').querySelector('textarea').value)">Применить JSON</button>
+      </div>
+    </div>
+  `;
 }

@@ -1,0 +1,646 @@
+// ui/views_import.js
+import { esc, renderSelect } from "./helpers.js";
+import { parseInboxFile, normalizeKey, uniqueTemplateKey } from "./import_parser.js";
+import { SIGNAL_HINTS } from "./signal_hints.js";
+
+const SECTIONS = [
+  "sensors", "binary_sensors", "switches", "numbers", "selects",
+  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+];
+
+const TYPES = [
+  "sensor", "binary_sensor", "switch", "number", "select",
+  "button", "light", "valve", "climate", "text", "cover",
+];
+
+const SECTION_BY_TYPE = {
+  sensor: "sensors",
+  binary_sensor: "binary_sensors",
+  switch: "switches",
+  light: "lights",
+  valve: "valves",
+  climate: "climate",
+  button: "buttons",
+  select: "selects",
+  number: "numbers",
+  text: "texts",
+  cover: "covers",
+  meter: "meters",
+};
+
+export const importViews = {
+  openImportInbox() {
+    this.currentTab = "import";
+    this.currentView = "import-inbox";
+    this.currentDevice = null;
+    this._importList = [];
+    this._importParsed = null;
+    this.renderContent();
+  },
+
+  async _loadInboxList() {
+    try {
+      const res = await this._hass.callApi("GET", "ujin/inbox");
+      this._importList = (res && res.files) || [];
+    } catch (e) {
+      console.warn("Не удалось получить список файлов инбокса:", e);
+      this._importList = [];
+    }
+  },
+
+  async _bindImportInboxPage() {
+    await this._loadInboxList();
+    const listEl = this.shadowRoot.getElementById("inbox-list");
+    if (listEl) listEl.innerHTML = this._renderInboxRows();
+  },
+
+  _renderInboxRows() {
+    const files = this._importList || [];
+    if (files.length === 0) {
+      return `<div class="hint" style="padding:8px;">Файлов нет. Нажмите «Загрузить файл».</div>`;
+    }
+    return files.map(f => `
+      <div class="pick-row" data-inbox-name="${esc(f.name)}">
+        <span class="name">${esc(f.name)}</span>
+        <span class="sig">${f.size} B</span>
+        <span class="type">
+          <button class="small primary" onclick="this.getRootNode().host._importPreview('${esc(f.name)}')">Импортировать</button>
+          <button class="small danger" onclick="this.getRootNode().host._importDelete('${esc(f.name)}')">✕</button>
+        </span>
+      </div>
+    `).join("");
+  },
+
+  renderImportInboxPage() {
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <span class="page-title">Данные для обработки</span>
+          <button class="small primary" onclick="this.getRootNode().host._importUpload()">Загрузить файл</button>
+        </div>
+        <div class="hint" style="margin-bottom:8px;">
+          Файлы из <code>config/ujin_inbox/</code>. «Импортировать» — разобрать и показать предпросмотр.
+        </div>
+        <div id="inbox-list" class="list-scroll">
+          <div class="hint">Загрузка списка...</div>
+        </div>
+      </div>
+    `;
+  },
+
+  async _importPreview(fileName) {
+    try {
+      const res = await this._hass.callApi("GET", `ujin/inbox?name=${encodeURIComponent(fileName)}`);
+      const content = res && res.content;
+      this._importParsed = parseInboxFile(fileName, content, this.manifest);
+      this._importTargetDevice = this._guessImportTargetDevice(this._importParsed);
+      this.currentView = "import-preview";
+      this.renderContent();
+    } catch (e) {
+      alert("Ошибка чтения файла: " + (e.message || e));
+    }
+  },
+
+  _guessImportTargetDevice(p) {
+    if (!p || !this.manifest) return "__new__";
+    const devKey = p.modelKey;
+    if (devKey && this.manifest[devKey]) return devKey;
+
+    if (p.model) {
+      const norm = normalizeKey(p.model);
+      for (const key of Object.keys(this.manifest)) {
+        if (key.startsWith("_")) continue;
+        const dev = this.manifest[key];
+        if (!dev || typeof dev !== "object") continue;
+        if (normalizeKey(dev.model || "") === norm) return key;
+      }
+    }
+
+    if (p.m && this.manifest._modules && this.manifest._modules[p.m]) {
+      const modModel = this.manifest._modules[p.m];
+      if (modModel && this.manifest[modModel]) return modModel;
+    }
+
+    return "__new__";
+  },
+
+  _importSetTargetDevice(value) {
+    this._importTargetDevice = value;
+    this.renderContent();
+  },
+
+  _importDelete(fileName) {
+    if (!confirm(`Удалить файл "${fileName}" из инбокса?`)) return;
+    this._hass.callApi("DELETE", `ujin/inbox?name=${encodeURIComponent(fileName)}`)
+      .then(() => this._bindImportInboxPage())
+      .catch(e => alert("Ошибка удаления: " + (e.message || e)));
+  },
+
+  _importUpload() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const text = String(reader.result || "");
+          let content;
+          try { content = JSON.parse(text); } catch { content = text; }
+          await this._hass.callApi("POST", "ujin/inbox", {
+            name: file.name,
+            content: content,
+          });
+          await this._bindImportInboxPage();
+        } catch (e) {
+          alert("Ошибка загрузки: " + (e.message || e));
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  },
+
+  _importStatus(p) {
+    const targetDev = this._importTargetDevice || "__new__";
+    const deviceExists = targetDev !== "__new__" && !!(this.manifest && this.manifest[targetDev]);
+    const newTemplates = (p.actions || []).filter(a => a.kind === "create_template" && !this.manifest?._templates?.[a.tplKey]);
+    const known = (p.actions || []).filter(a => a.kind === "known");
+    const unknown = (p.unknownKeys || []).filter(u => !u._moved);
+    const moduleExists = p.m ? !!(this.manifest?._modules && this.manifest._modules[p.m]) : true;
+
+    return {
+      targetDev,
+      deviceExists,
+      newTemplates,
+      known,
+      unknown,
+      moduleExists,
+      needCreateDevice: targetDev === "__new__",
+      needCreateTemplates: newTemplates.length > 0,
+      needModule: !!(p.m && !moduleExists),
+      hasChanges: targetDev === "__new__" || newTemplates.length > 0 || unknown.length > 0 || !moduleExists,
+    };
+  },
+
+  _importSetActionVersion(idx, value) {
+    if (!this._importParsed || !this._importParsed.actions) return;
+    const a = this._importParsed.actions[idx];
+    if (!a) return;
+    a._version = value;
+  },
+
+  _importSetActionDescription(idx, value) {
+    if (!this._importParsed || !this._importParsed.actions) return;
+    const a = this._importParsed.actions[idx];
+    if (!a) return;
+    a._description = value;
+  },
+
+  _importSetUnknownDraft(idx, field, value) {
+    if (!this._importParsed || !this._importParsed.unknownKeys) return;
+    const u = this._importParsed.unknownKeys[idx];
+    if (!u) return;
+    if (field === "section") u._pendingSection = value;
+    else if (field === "version") u._pendingVersion = value;
+    else if (field === "description") u._pendingDescription = value;
+    else if (field === "type") u._pendingType = value;
+  },
+
+  _ensureDeviceForKey(finalDevKey, modelName) {
+    if (!this.manifest[finalDevKey]) {
+      this.manifest[finalDevKey] = {
+        device_name: modelName,
+        manufacturer: "Ujin",
+        model: modelName,
+        base: {
+          switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
+          lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+          covers: [], unclear: []
+        },
+        versions: {}
+      };
+    } else {
+      const dev = this.manifest[finalDevKey];
+      if (!dev.model) dev.model = modelName;
+      if (!dev.device_name) dev.device_name = modelName;
+      if (!dev.base) {
+        dev.base = {
+          switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
+          lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+          covers: [], unclear: []
+        };
+      }
+      if (!dev.versions) dev.versions = {};
+    }
+    return this.manifest[finalDevKey];
+  },
+
+  _getContainer(dev, version, pVer) {
+    const ver = version || pVer || "base";
+    if (ver === "base") return dev.base;
+    if (!dev.versions[ver]) {
+      dev.versions[ver] = {
+        switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
+        lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+        covers: [], unclear: []
+      };
+    }
+    return dev.versions[ver];
+  },
+
+  async _importMoveUnknown(idx) {
+    if (!this._importParsed || !this._importParsed.unknownKeys || !this.manifest) return;
+    const u = this._importParsed.unknownKeys[idx];
+    if (!u) return;
+
+    const p = this._importParsed;
+    const hint = SIGNAL_HINTS[u.signal] || {};
+    const section = u._pendingSection || u._section || SECTION_BY_TYPE[hint.type] || "sensors";
+    const version = u._pendingVersion || u._version || p.ver || "base";
+    const description = (u._pendingDescription || u._description || hint.description || "").trim();
+    const type = u._pendingType || u._type || hint.type || "sensor";
+
+    if (section === "unclear") {
+      u._section = "unclear";
+      u._version = version;
+      this.renderContent();
+      return;
+    }
+
+    const targetDev = this._importTargetDevice || "__new__";
+    const modelName = p.model || p.modelKey || "ujin_device";
+    const deviceExists = targetDev !== "__new__" && !!this.manifest[targetDev];
+    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(modelName) || "ujin_device");
+
+    const dev = this._ensureDeviceForKey(finalDevKey, modelName);
+    if (p.m) this.manifest._modules[p.m] = finalDevKey;
+
+    const container = this._getContainer(dev, version, p.ver);
+    if (!container[section]) container[section] = [];
+
+    const baseKey = normalizeKey(u.signal).toUpperCase();
+    const tplKey = uniqueTemplateKey(this.manifest, baseKey, u.signal);
+
+    if (tplKey && !this.manifest._templates[tplKey]) {
+      const tpl = { type, signal: u.signal };
+      if (hint.name) tpl.name = hint.name;
+      if (hint.device_class) tpl.device_class = hint.device_class;
+      if (hint.unit) tpl.unit = hint.unit;
+      if (hint.state_class) tpl.state_class = hint.state_class;
+      if (hint.category) tpl.category = hint.category;
+      this.manifest._templates[tplKey] = tpl;
+    }
+
+    if (tplKey && !container[section].includes(tplKey)) {
+      container[section].push(tplKey);
+    }
+
+    u._section = section;
+    u._version = version;
+    u._description = description;
+    u._type = type;
+    u._moved = true;
+    u._movedSection = section;
+    u._movedVersion = version;
+    u._movedDevKey = finalDevKey;
+
+    let hintsAdded = null;
+    if (!SIGNAL_HINTS[u.signal]) {
+      SIGNAL_HINTS[u.signal] = {
+        type,
+        device_class: hint.device_class || "",
+        unit: hint.unit || "",
+        state_class: hint.state_class || "",
+        category: hint.category || "main",
+        name: hint.name || u.signal,
+        description: description || "Добавлено из инбокса.",
+      };
+      hintsAdded = { [u.signal]: SIGNAL_HINTS[u.signal] };
+    }
+
+    this.markDirty();
+    try {
+      await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      if (hintsAdded) await this._importSaveSignalHints(hintsAdded);
+      this._setStatus("✓", "ok");
+    } catch (e) {
+      console.warn("Не удалось сохранить манифест после переноса:", e);
+      this._setStatus("✕", "err");
+    }
+
+    this.renderContent();
+  },
+
+  _importOpenMovedDevice(idx) {
+    const p = this._importParsed;
+    const u = p && p.unknownKeys ? p.unknownKeys[idx] : null;
+    if (!u || !u._movedDevKey) return;
+    this.currentTab = "devices";
+    this.currentView = null;
+    this.openDevice(u._movedDevKey);
+  },
+
+  renderImportPreviewPage() {
+    const p = this._importParsed;
+    if (!p) return this.renderImportInboxPage();
+
+    const st = this._importStatus(p);
+    const targetDev = st.targetDev;
+
+    const deviceKeys = Object.keys(this.manifest || {}).filter(k => !k.startsWith("_"));
+    const deviceOptions = ["__new__", ...deviceKeys];
+    const deviceLabels = {
+      "__new__": `создать новое (${p.modelKey || p.model || "ujin_device"})`,
+      ...Object.fromEntries(deviceKeys.map(k => [k, `${k} — ${(this.manifest[k].device_name || "")}`])),
+    };
+
+    const deviceSelHtml = `
+      <div class="field"><label>Устройство</label>
+        <select onchange="this.getRootNode().host._importSetTargetDevice(this.value)">
+          ${deviceOptions.map(k => `<option value="${esc(k)}" ${k === targetDev ? "selected" : ""}>${esc(deviceLabels[k] || k)}</option>`).join("")}
+        </select>
+      </div>
+    `;
+
+    const devForVersions = st.deviceExists ? this.manifest[targetDev] : null;
+    const versions = devForVersions ? ["base", ...Object.keys(devForVersions.versions || {})] : ["base"];
+
+    const actionRows = (p.actions || []).map((a, idx) => {
+      let label = "известный";
+      if (a.kind === "create_template") {
+        label = this.manifest?._templates?.[a.tplKey] ? "шаблон уже есть" : "создать шаблон";
+      }
+      const defaultSection = a._section || SECTION_BY_TYPE[(a.spec && a.spec.type) || ""] || "sensors";
+      const verSel = renderSelect(
+        versions,
+        a._version || p.ver || "base",
+        `this.getRootNode().host._importSetActionVersion(${idx}, this.value)`
+      );
+
+      const descInput = a.kind === "create_template" ? `
+        <input type="text" value="${esc(a._description || (a.spec && a.spec.description) || "")}"
+          placeholder="описание для базы ключей"
+          onchange="this.getRootNode().host._importSetActionDescription(${idx}, this.value)"
+          style="flex:1; min-width:180px;">
+      ` : "";
+
+      return `
+        <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
+          <span class="kv-key">${esc(a.signal)}</span>
+          <span class="kv-val">${esc(JSON.stringify(a.value))}</span>
+          <span class="badge">${label}</span>
+          <span class="hint">→ секция: ${esc(defaultSection)}</span>
+          <span class="hint">версия:</span>${verSel}
+          ${descInput}
+        </div>
+      `;
+    }).join("") || `<div class="hint">нет</div>`;
+
+    const unknownSectionOptions = ["unclear", ...SECTIONS];
+    const unknownRows = (p.unknownKeys || []).map((u, idx) => {
+      const hint = SIGNAL_HINTS[u.signal] || {};
+      const moved = !!u._moved;
+      const curSection = u._moved ? u._movedSection : (u._section || "unclear");
+      const curVersion = u._moved ? u._movedVersion : (u._version || p.ver || "base");
+      const pendingSection = u._pendingSection || (u._moved ? u._movedSection : (u._section || SECTION_BY_TYPE[hint.type] || "sensors"));
+      const pendingVersion = u._pendingVersion || (u._moved ? u._movedVersion : (u._version || p.ver || "base"));
+      const pendingType = u._pendingType || u._type || hint.type || "sensor";
+      const pendingDescription = u._pendingDescription || u._description || hint.description || "";
+
+      const typeSel = renderSelect(
+        TYPES,
+        pendingType,
+        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'type', this.value)`
+      );
+      const secSel = renderSelect(
+        unknownSectionOptions,
+        pendingSection,
+        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'section', this.value)`
+      );
+      const verSel = renderSelect(
+        versions,
+        pendingVersion,
+        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'version', this.value)`
+      );
+      const descInput = `
+        <input type="text" value="${esc(pendingDescription)}"
+          placeholder="описание для базы ключей"
+          onchange="this.getRootNode().host._importSetUnknownDraft(${idx}, 'description', this.value)"
+          style="flex:1; min-width:180px;">
+      `;
+
+      const statusText = moved
+        ? `добавлено → ${u._movedDevKey || "?"} / ${curSection} / ${curVersion}`
+        : "не обработан";
+      const statusClass = moved ? "badge usage" : "badge unclear";
+
+      return `
+        <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
+          <span class="kv-key">${esc(u.signal)}</span>
+          <span class="kv-val">${esc(JSON.stringify(u.value))}</span>
+          <span class="${statusClass}">${esc(statusText)}</span>
+          <span class="hint">тип:</span>${typeSel}
+          <span class="hint">секция:</span>${secSel}
+          <span class="hint">версия:</span>${verSel}
+          ${descInput}
+          <button class="small primary" onclick="this.getRootNode().host._importMoveUnknown(${idx})">перенести</button>
+          ${moved ? `<button class="small" onclick="this.getRootNode().host._importOpenMovedDevice(${idx})">открыть устройство</button>` : ""}
+        </div>
+      `;
+    }).join("") || `<div class="hint">нет</div>`;
+
+    let btnText = "Применить";
+    if (st.needCreateDevice && !st.needCreateTemplates && !st.unknown.length && !st.needModule) {
+      btnText = "Создать устройство";
+    } else if (!st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) {
+      btnText = "Дополнить устройство";
+    } else if (st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) {
+      btnText = "Создать и дополнить";
+    } else if (!st.hasChanges) {
+      btnText = "Изменений нет";
+    }
+
+    const deviceStatus = st.deviceExists ? "уже есть в базе (дополнить)" : "новое (создать)";
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.openImportInbox()">← Назад</button>
+          <span class="page-title">Предпросмотр импорта: ${esc(p.fileName)}</span>
+          <button class="small primary" ${st.hasChanges ? "" : "disabled"} onclick="this.getRootNode().host._importApply()">${btnText}</button>
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Устройство</div>
+          <div class="row"><label>serial</label><span>${esc(p.serial || "—")}</span></div>
+          <div class="row"><label>model</label><span>${esc(p.model || "—")}</span></div>
+          <div class="row"><label>ключ из файла</label><span>${esc(p.modelKey || "—")}</span></div>
+          <div class="row"><label>состояние</label><span>${deviceStatus}</span></div>
+          ${deviceSelHtml}
+          <div class="row"><label>m (код)</label><span>${esc(p.m || "—")}</span></div>
+          <div class="row"><label>controller</label><span>${esc(p.controller || "—")}</span></div>
+          <div class="row"><label>controller_model</label><span>${esc(p.controllerModel || "—")}</span></div>
+          <div class="row"><label>ver</label><span>${esc(p.ver || "—")}</span></div>
+          <div class="row"><label>дочернее (m)</label><span>${p.isChild ? "да" : "нет"}</span></div>
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Сигналы (${st.known.length} известных, ${st.newTemplates.length} новых)</div>
+          ${actionRows}
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Неописанные сигналы: ${(p.unknownKeys || []).length}</div>
+          <div class="hint" style="margin-bottom:4px;">
+            Для каждого сигнала выберите тип/секцию/версию и нажмите «перенести» — он сразу добавится в устройство и манифест сохранится.
+            Не нажатые сигналы при «Применить» не добавляются.
+          </div>
+          ${unknownRows}
+        </div>
+      </div>
+    `;
+  },
+
+  _collectNewHintsFromActions(p) {
+    const added = {};
+    for (const a of p.actions || []) {
+      if (a.kind !== "create_template") continue;
+      const signal = a.signal;
+      if (!signal) continue;
+      if (SIGNAL_HINTS[signal]) continue;
+      const spec = a.spec || {};
+      const entry = {
+        type: spec.type || "sensor",
+        device_class: spec.device_class || "",
+        unit: spec.unit || "",
+        state_class: spec.state_class || "",
+        category: spec.category || "main",
+        name: spec.name || signal,
+        description: a._description || spec.description || "",
+      };
+      SIGNAL_HINTS[signal] = entry;
+      added[signal] = entry;
+    }
+    return added;
+  },
+
+  async _importSaveSignalHints(added) {
+    if (!added || Object.keys(added).length === 0) return;
+    try {
+      await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
+    } catch (e) {
+      console.warn("Не удалось сохранить базу сигналов:", e);
+    }
+  },
+
+  async _importApply() {
+    const p = this._importParsed;
+    if (!p || !this.manifest) return;
+
+    if (!this.manifest._templates) this.manifest._templates = {};
+    if (!this.manifest._modules) this.manifest._modules = {};
+
+    const targetDev = this._importTargetDevice || "__new__";
+    const modelName = p.model || p.modelKey || "ujin_device";
+    const deviceExists = targetDev !== "__new__" && !!this.manifest[targetDev];
+    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(modelName) || "ujin_device");
+
+    for (const a of p.actions) {
+      if (a.kind !== "create_template") continue;
+      if (!this.manifest._templates[a.tplKey]) {
+        const tpl = { type: a.spec.type, signal: a.signal };
+        if (a.spec.name) tpl.name = a.spec.name;
+        if (a.spec.device_class) tpl.device_class = a.spec.device_class;
+        if (a.spec.unit) tpl.unit = a.spec.unit;
+        if (a.spec.state_class) tpl.state_class = a.spec.state_class;
+        if (a.spec.category) tpl.category = a.spec.category;
+        if (a.role) tpl.role = a.role;
+        this.manifest._templates[a.tplKey] = tpl;
+      }
+    }
+
+    if (p.m && finalDevKey) {
+      this.manifest._modules[p.m] = finalDevKey;
+    }
+
+    const dev = this._ensureDeviceForKey(finalDevKey, modelName);
+
+    const knownBySignal = new Map();
+    for (const [k, tpl] of Object.entries(this.manifest._templates)) {
+      if (tpl && tpl.signal && !knownBySignal.has(tpl.signal)) knownBySignal.set(tpl.signal, k);
+    }
+
+    const existingSignalsByContainer = new Map();
+    const signalsFor = (container) => {
+      if (existingSignalsByContainer.has(container)) return existingSignalsByContainer.get(container);
+      const set = new Set();
+      for (const sec of Object.keys(container)) {
+        const list = container[sec];
+        if (!Array.isArray(list)) continue;
+        for (const ref of list) {
+          if (typeof ref === "string") {
+            const tpl = this.manifest._templates[ref];
+            if (tpl && tpl.signal) set.add(tpl.signal);
+          } else if (ref && ref.signal) {
+            set.add(ref.signal);
+          }
+        }
+      }
+      existingSignalsByContainer.set(container, set);
+      return set;
+    };
+
+    for (const a of p.actions) {
+      const tplKey = a.kind === "create_template" ? a.tplKey : (a.tplKey || knownBySignal.get(a.signal));
+      if (!tplKey) continue;
+      const tpl = this.manifest._templates[tplKey];
+      if (!tpl) continue;
+
+      const container = this._getContainer(dev, a._version, p.ver);
+      const existingSignals = signalsFor(container);
+      if (existingSignals.has(a.signal)) continue;
+
+      if (a.role && !tpl.role) tpl.role = a.role;
+
+      const sec = a._section || SECTION_BY_TYPE[tpl.type] || "sensors";
+      if (!container[sec]) container[sec] = [];
+      if (!container[sec].includes(tplKey)) {
+        container[sec].push(tplKey);
+        existingSignals.add(a.signal);
+      }
+    }
+
+    const addedByActions = this._collectNewHintsFromActions(p);
+
+    this._importMarkImported(p.fileName);
+
+    this.markDirty();
+    try {
+      await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      await this._importSaveSignalHints(addedByActions);
+      this._setStatus("✓", "ok");
+    } catch (e) {
+      console.warn("Не удалось сохранить манифест после импорта:", e);
+      this._setStatus("✕", "err");
+    }
+    this.openImportInbox();
+  },
+
+  _importMarkImported(fileName) {
+    if (!fileName) return;
+    this._hass.callApi("GET", `ujin/inbox?name=${encodeURIComponent(fileName)}`)
+      .then(res => {
+        const content = res && res.content;
+        if (!content || typeof content !== "object") return;
+        content.imported = true;
+        return this._hass.callApi("POST", "ujin/inbox", {
+          name: fileName,
+          content: content,
+        });
+      })
+      .catch(e => console.warn("Не удалось пометить imported:", e));
+  },
+};

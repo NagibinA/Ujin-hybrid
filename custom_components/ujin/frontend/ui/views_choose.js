@@ -1,0 +1,263 @@
+// ui/views_choose.js
+import { esc, renderSelect } from "./helpers.js";
+
+const SECTIONS = [
+  "sensors", "binary_sensors", "switches", "numbers", "selects",
+  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+];
+
+export const chooseViews = {
+  openChooseTemplate(devKey, containerType, versionId, section) {
+    this.currentDevice = devKey;
+    this._choose = {
+      devKey,
+      containerType,
+      versionId,
+      section,
+      search: "",
+      forDevice: false,
+    };
+    this.currentView = "choose-template";
+    this.renderContent();
+  },
+
+  openChooseTemplateForDevice(devKey) {
+    this.currentDevice = devKey;
+    this._choose = {
+      devKey,
+      containerType: "base",
+      versionId: "base",
+      section: "sensors",
+      search: "",
+      forDevice: true,
+    };
+    this.currentView = "choose-template";
+    this.renderContent();
+  },
+
+  openChoosePhoto(devKey) {
+    this._choose = { devKey };
+    this.currentView = "choose-photo";
+    this.renderContent();
+  },
+
+  _chooseSetSearch(value) {
+    if (this._choose) this._choose.search = value;
+  },
+
+  _chooseSetSection(value) {
+    if (this._choose) this._choose.section = value;
+  },
+
+  _chooseSetVersion(value) {
+    if (this._choose) this._choose.versionId = value;
+  },
+
+  _chooseTemplateSearchInput(value) {
+    this._chooseSetSearch(value);
+    const grid = this.shadowRoot.querySelector("#choose-template-list");
+    if (!grid) return;
+    grid.innerHTML = this._renderChooseTemplateRows();
+  },
+
+  _renderChooseTemplateRows() {
+    if (!this._choose || !this.manifest) return "";
+    const { devKey, containerType, versionId, section, search } = this._choose;
+    const dev = this.manifest[devKey];
+    if (!dev) return "";
+
+    const container = containerType === "base"
+      ? dev.base
+      : (dev.versions && dev.versions[versionId]);
+    const existing = new Set(((container && container[section]) || []).filter(x => typeof x === "string"));
+
+    const templates = this.manifest._templates || {};
+    const q = (search || "").toLowerCase();
+    const rows = [];
+
+    for (const tplKey of Object.keys(templates).sort()) {
+      const tpl = templates[tplKey] || {};
+      const label = tpl.name || tpl.name_key || tplKey;
+      const sig = tpl.signal || "";
+      const type = tpl.type || "";
+      const isUsed = existing.has(tplKey);
+      const hay = `${tplKey} ${label} ${sig} ${type}`.toLowerCase();
+      if (q && !hay.includes(q)) continue;
+
+      rows.push(`
+        <div class="pick-row" data-tpl-key="${esc(tplKey)}" ${isUsed ? 'style="opacity:.55;cursor:default;"' : ""}>
+          <span class="name">${esc(label)}</span>
+          <span class="sig">${esc(tplKey)} · ${esc(sig)}</span>
+          <span class="type badge">${esc(type)}</span>
+          ${isUsed
+            ? `<span class="badge">уже в секции</span>`
+            : `<button class="small primary" onclick="event.stopPropagation(); this.getRootNode().host._confirmChooseTemplate('${esc(tplKey)}')">Добавить</button>`
+          }
+        </div>
+      `);
+    }
+
+    return rows.length ? rows.join("") : `<div class="hint" style="padding:8px;">Нет подходящих шаблонов.</div>`;
+  },
+
+  renderChooseTemplatePage() {
+    if (!this._choose || !this.manifest) return "";
+    const { devKey, containerType, versionId, section, forDevice } = this._choose;
+    const dev = this.manifest[devKey];
+
+    let targetHtml = "";
+    if (forDevice && dev) {
+      const versions = ["base", ...Object.keys(dev.versions || {})];
+      targetHtml = `
+        <div class="meta-block">
+          <div class="meta-title">Куда добавить</div>
+          <div class="field"><label>секция</label>
+            ${renderSelect(SECTIONS, section || "sensors", `this.getRootNode().host._chooseSetSection(this.value); this.getRootNode().host.renderContent()`)}
+          </div>
+          <div class="field"><label>версия</label>
+            ${renderSelect(versions, versionId || "base", `this.getRootNode().host._chooseSetVersion(this.value); this.getRootNode().host.renderContent()`)}
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Выбор шаблона → ${esc(section)}</span>
+        </div>
+        ${targetHtml}
+        <div class="hint" style="margin-bottom:8px;">Устройство: <b>${esc(devKey)}</b> · ${forDevice ? "добавление в устройство" : (containerType === "base" ? "base" : "версия " + esc(versionId))}</div>
+        <input class="search-input" type="text" placeholder="Поиск по ключу / signal / типу..."
+          oninput="this.getRootNode().host._chooseTemplateSearchInput(this.value)">
+        <div id="choose-template-list" class="list-scroll">
+          ${this._renderChooseTemplateRows()}
+        </div>
+      </div>
+    `;
+  },
+
+  _confirmChooseTemplate(tplKey) {
+    if (!this._choose || !this.manifest) return;
+    const { devKey, containerType, versionId, section } = this._choose;
+    const dev = this.manifest[devKey];
+    if (!dev) return;
+
+    const ver = versionId || "base";
+    const container = (containerType === "base" || ver === "base")
+      ? dev.base
+      : (dev.versions && dev.versions[ver]);
+    if (!container) return;
+
+    const tpl = this.manifest._templates[tplKey] || {};
+    if (!container[section]) container[section] = [];
+    const dup = container[section].some(x => {
+      if (typeof x === "string") return x === tplKey;
+      return x && x.signal === tpl.signal;
+    });
+    if (dup) { alert("Этот сигнал уже есть в секции."); return; }
+
+    container[section].push(tplKey);
+    this.markDirty();
+    const targetDevice = this.currentDevice || devKey;
+    this._choose = null;
+    this.currentView = null;
+    this.openDevice(targetDevice);
+  },
+
+  renderChoosePhotoPage() {
+    const devKey = this._choose ? this._choose.devKey : "";
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Фото устройства «${esc(devKey)}»</span>
+          <button class="small primary" onclick="this.getRootNode().host._uploadPhotoAndRefresh()">Загрузить фото</button>
+        </div>
+        <div id="photo-grid" class="photo-grid">
+          <div class="hint">Загрузка списка...</div>
+        </div>
+      </div>
+    `;
+  },
+
+  async _bindChoosePhotoPage() {
+    const files = await this._photoFiles();
+    this._photoFilesCache = files;
+    const grid = this.shadowRoot.getElementById("photo-grid");
+    if (!grid) return;
+    grid.innerHTML = this._renderPhotoCards(files);
+  },
+
+  _renderPhotoCards(files) {
+    if (!files || files.length === 0) {
+      return `<div class="hint" style="padding:8px;">Фото ещё нет. Нажмите «Загрузить фото».</div>`;
+    }
+    return files.map(f => `
+      <div class="photo-card">
+        <img src="${esc(f.path)}" alt="${esc(f.name)}"
+          onclick="this.getRootNode().host._confirmChoosePhoto('${esc(f.name)}')">
+        <div class="ph-name">${esc(f.name)}</div>
+        <div class="ph-actions">
+          <button class="small primary" onclick="this.getRootNode().host._confirmChoosePhoto('${esc(f.name)}')">Выбрать</button>
+          <button class="small danger" onclick="this.getRootNode().host._deletePhotoAndRefresh('${esc(f.name)}')">✕</button>
+        </div>
+      </div>
+    `).join("");
+  },
+
+  _confirmChoosePhoto(fileName) {
+    if (!this._choose) return;
+    const devKey = this._choose.devKey;
+    const path = `/local/ujin/${fileName}`;
+    this.updateField(devKey, "photo", path);
+    this._choose = null;
+    this.currentView = null;
+    this.openDevice(devKey);
+  },
+
+  async _deletePhotoAndRefresh(fileName) {
+    if (!confirm(`Удалить файл "${fileName}" из /local/ujin/?`)) return;
+    const ok = await this._deletePhotoFile(fileName);
+    if (ok) {
+      const files = await this._photoFiles();
+      this._photoFilesCache = files;
+      const grid = this.shadowRoot.getElementById("photo-grid");
+      if (grid) grid.innerHTML = this._renderPhotoCards(files);
+    }
+  },
+
+  _uploadPhotoAndRefresh() {
+    if (!this._choose) return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || "");
+        const base64 = dataUrl.includes(",") ? dataUrl.split(",", 2)[1] : dataUrl;
+        try {
+          const res = await this._hass.callApi("POST", "ujin/photos", {
+            name: file.name,
+            content: base64,
+          });
+          if (res && res.path) {
+            const files = await this._photoFiles();
+            this._photoFilesCache = files;
+            const grid = this.shadowRoot.getElementById("photo-grid");
+            if (grid) grid.innerHTML = this._renderPhotoCards(files);
+          }
+        } catch (e) {
+          alert("Ошибка загрузки фото: " + (e.message || e));
+        }
+      };
+      reader.onerror = () => alert("Не удалось прочитать файл.");
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  },
+};

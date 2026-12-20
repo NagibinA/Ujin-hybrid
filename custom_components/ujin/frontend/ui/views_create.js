@@ -1,0 +1,644 @@
+// ui/views_create.js
+import {
+  TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_FIELDS
+} from "./constants.js";
+import { esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey } from "./helpers.js";
+import { SIGNAL_HINTS } from "./signal_hints.js";
+
+const SECTIONS = [
+  "sensors", "binary_sensors", "switches", "numbers", "selects",
+  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+];
+
+export const createViews = {
+  openNewTemplate() {
+    this._draft = {
+      key: "", type: "sensor", role: "entity", signal: "", name: "", name_key: "",
+      category: "", icon: "", device_class: "", unit: "", state_class: "",
+      description: "",
+      text: false, timestamp: false, utc: "", reset_after: "",
+      cloud: false, unclear: false, reason: "",
+      enabled_by: "", inverted_by: "", brightness_max_key: "", alarm_key: "",
+      value_map: {}, options: [], features: {},
+      _target: null,
+      _section: "sensors",
+      _version: "base",
+      _keyTouched: false,
+      error: ""
+    };
+    this.currentView = "new-template";
+    this.renderContent();
+  },
+
+  openNewTemplateForDevice(devKey) {
+    this.currentDevice = devKey;
+    this.openNewTemplate();
+    if (this._draft) {
+      this._draft._target = { devKey };
+      if (this._draft.signal) {
+        this._applySignalHint(this._draft, this._draft.signal, true);
+      }
+    }
+    this.renderContent();
+  },
+
+  openAddEntityMenu(devKey) {
+    this.currentTab = "devices";
+    this.currentDevice = devKey;
+    this.currentView = "add-entity";
+    this.renderContent();
+  },
+
+  renderAddEntityMenuPage() {
+    const devKey = this.currentDevice;
+    if (!devKey || !this.manifest || !this.manifest[devKey]) {
+      return `<div class="hint">Устройство не найдено.</div>`;
+    }
+    const dev = this.manifest[devKey];
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.openDevice('${esc(devKey)}')">← Назад</button>
+          <span class="page-title">Добавить сущность в «${esc(dev.device_name || devKey)}»</span>
+        </div>
+        <div class="meta-block">
+          <div class="meta-title">Что добавить?</div>
+          <div class="row">
+            <button class="primary" onclick="this.getRootNode().host.openNewTemplateForDevice('${esc(devKey)}')">Новая сущность</button>
+            <button onclick="this.getRootNode().host.openChooseTemplateForDevice('${esc(devKey)}')">Из существующего шаблона</button>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  openNewDevice() {
+    this._draft = {
+      key: "", device_name: "", manufacturer: "Ujin", model: "", photo: "",
+      _keyTouched: false,
+      error: ""
+    };
+    this.currentView = "new-device";
+    this.renderContent();
+  },
+
+  openNewModule() {
+    this._draft = { m: "", model: "", error: "" };
+    this.currentView = "new-module";
+    this.renderContent();
+  },
+
+  cancelView() {
+    if (this.currentTab === "help") this.currentTab = "devices";
+    this.currentView = null;
+    this._draft = null;
+    this._choose = null;
+    this.renderContent();
+  },
+
+  _draftSet(field, value) {
+    if (!this._draft) return;
+    this._draft[field] = value;
+    if (field === "signal") {
+      this._applySignalHint(this._draft, value);
+    }
+    this.markDirty();
+  },
+
+  _draftSetCheck(field, checked) { if (this._draft) { this._draft[field] = !!checked; this.markDirty(); } },
+
+  _draftKeySet(value) {
+    if (!this._draft) return;
+    this._draft.key = value;
+    this._draft._keyTouched = true;
+    this.markDirty();
+  },
+
+  _draftNameSet(value) {
+    if (!this._draft) return;
+    this._draft.name = value;
+    if (!this._draft._keyTouched) {
+      this._draft.key = sanitizeKey(value, true);
+    }
+    this.markDirty();
+  },
+
+  _draftDeviceNameSet(value) {
+    if (!this._draft) return;
+    this._draft.device_name = value;
+    if (!this._draft._keyTouched) {
+      this._draft.key = sanitizeKey(this._draft.model || value, false);
+    }
+    this.markDirty();
+  },
+
+  _draftModelSet(value) {
+    if (!this._draft) return;
+    this._draft.model = value;
+    if (!this._draft._keyTouched) {
+      this._draft.key = sanitizeKey(value || this._draft.device_name, false);
+    }
+    this.markDirty();
+  },
+
+  _draftSignalSet(value) {
+    if (!this._draft) return;
+    this._draft.signal = value;
+    this._applySignalHint(this._draft, value);
+    this.markDirty();
+  },
+
+  _applySignalHintFromButton() {
+    if (!this._draft) return;
+    this._applySignalHint(this._draft, this._draft.signal, true);
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _applySignalHint(d, signal, force = false) {
+    if (!d || !signal) return;
+    const hint = SIGNAL_HINTS[signal];
+    if (!hint) return;
+
+    if (!d.type || force) d.type = hint.type || d.type;
+    if (!d.device_class || force) d.device_class = hint.device_class || "";
+    if (!d.unit || force) d.unit = hint.unit || "";
+    if (!d.state_class || force) d.state_class = hint.state_class || "";
+    if (!d.category || force) d.category = hint.category || "";
+    if (!d.name || force) d.name = hint.name || "";
+    if (!d.description || force) d.description = hint.description || "";
+  },
+
+  _draftAddSignalHint() {
+    const d = this._draft;
+    if (!d) return;
+    const signal = String(d.signal || "").trim();
+    if (!signal) { d.error = "Сначала укажите signal."; this.renderContent(); return; }
+
+    const existing = SIGNAL_HINTS[signal] || {};
+    const desc = prompt("Описание для базы ключей (signal: " + signal + ")", d.description || existing.description || "");
+    if (desc === null) return;
+
+    const entry = {
+      type: d.type || existing.type || "sensor",
+      device_class: d.device_class || existing.device_class || "",
+      unit: d.unit || existing.unit || "",
+      state_class: d.state_class || existing.state_class || "",
+      category: d.category || existing.category || "main",
+      name: d.name || existing.name || signal,
+      description: desc || existing.description || "",
+    };
+    SIGNAL_HINTS[signal] = entry;
+    d.description = entry.description;
+    this.markDirty();
+    this._saveSignalHints();
+    this.renderContent();
+  },
+
+  _draftDeleteSignalHint() {
+    const d = this._draft;
+    if (!d) return;
+    const signal = String(d.signal || "").trim();
+    if (!signal) return;
+    if (!SIGNAL_HINTS[signal]) return;
+    if (!confirm(`Удалить ключ "${signal}" из базы?`)) return;
+    delete SIGNAL_HINTS[signal];
+    this.markDirty();
+    this._saveSignalHints();
+    this.renderContent();
+  },
+
+  async _saveSignalHints() {
+    try {
+      if (this._hass && this._hass.callApi) {
+        await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
+      }
+    } catch (e) {
+      console.warn("Не удалось сохранить базу сигналов:", e);
+    }
+  },
+
+  _draftTypeChange(value) {
+    if (!this._draft) return;
+    this._draft.type = value;
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftJson(field, text) {
+    if (!this._draft) return;
+    try { this._draft[field] = JSON.parse(text); this.markDirty(); }
+    catch (e) { alert("Ошибка в JSON: " + e.message); }
+  },
+
+  _renderTargetSelectors(d) {
+    const target = d._target;
+    if (!target || !target.devKey) return "";
+    const dev = this.manifest[target.devKey];
+    if (!dev) return "";
+
+    const versions = ["base", ...Object.keys(dev.versions || {})];
+    const secSel = renderSelect(
+      SECTIONS,
+      d._section || "sensors",
+      `this.getRootNode().host._draftSet('_section', this.value)`
+    );
+    const verSel = renderSelect(
+      versions,
+      d._version || "base",
+      `this.getRootNode().host._draftSet('_version', this.value)`
+    );
+
+    return `
+      <div class="meta-block">
+        <div class="meta-title">Куда добавить в устройстве ${esc(target.devKey)}</div>
+        <div class="field"><label>секция</label>${secSel}</div>
+        <div class="field"><label>версия</label>${verSel}</div>
+      </div>
+    `;
+  },
+
+  _renderTypeSpecificFields(d) {
+    const upd = `this.getRootNode().host._draftSet`;
+    const knownList = collectKnownSignals(this.manifest);
+    const type = d.type || "sensor";
+    const fields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor;
+
+    const has = (f) => fields.includes(f);
+
+    const refSelect = (field) => {
+      const cur = d[field] === undefined || d[field] === null ? "" : String(d[field]);
+      const select = renderRefKey(this, field, cur, knownList, `${upd}('${field}', this.value)`);
+      return `
+        <div class="field"><label>${field}</label>
+          ${select}
+          <input type="text" value="${esc(cur)}" placeholder="или вручную"
+            oninput="${upd}('${field}', this.value)" style="max-width:130px;">
+        </div>
+      `;
+    };
+
+    let html = "";
+
+    if (has("device_class") || has("unit") || has("state_class") || has("utc")) {
+      if (has("device_class")) {
+        html += `<div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, d.device_class, `${upd}('device_class', this.value)`)}</div>`;
+      }
+      if (has("unit")) {
+        html += `<div class="field"><label>unit</label>${renderSelect(UNITS, d.unit, `${upd}('unit', this.value)`)}</div>`;
+      }
+      if (has("state_class")) {
+        html += `<div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, d.state_class, `${upd}('state_class', this.value)`)}</div>`;
+      }
+      if (has("utc")) {
+        html += `
+          <div class="field"><label>utc</label>
+            <input type="text" value="${esc(d.utc)}" placeholder="ключ или минуты"
+              oninput="${upd}('utc', (() => { const v = this.value.trim(); if (v === '') return ''; if (/^[a-zA-Z_]/.test(v)) return v; const n = Number(v); return isNaN(n) ? v : n; })())">
+          </div>
+        `;
+      }
+    }
+
+    if (has("value_map")) {
+      html += `
+        <div class="field" style="flex-direction:column;align-items:flex-start;">
+          <label>value_map (JSON)</label>
+          <textarea class="json-area" rows="5"
+            onchange="this.getRootNode().host._draftJson('value_map', this.value)">${JSON.stringify(d.value_map || {}, null, 2)}</textarea>
+        </div>
+      `;
+    }
+
+    if (has("reset_after")) {
+      html += `
+        <div class="field"><label>reset_after (мс)</label>
+          <input type="number" step="1" min="0" value="${esc(d.reset_after)}"
+            oninput="${upd}('reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
+        </div>
+      `;
+    }
+
+    if (has("options")) {
+      html += `
+        <div class="field" style="flex-direction:column;align-items:flex-start;">
+          <label>options (JSON)</label>
+          <textarea class="json-area" rows="6"
+            onchange="this.getRootNode().host._draftJson('options', this.value)">${JSON.stringify(d.options || [], null, 2)}</textarea>
+        </div>
+      `;
+    }
+
+    if (has("features")) {
+      html += `
+        <div class="field" style="flex-direction:column;align-items:flex-start;">
+          <label>features (JSON)</label>
+          <textarea class="json-area" rows="8"
+            onchange="this.getRootNode().host._draftJson('features', this.value)">${JSON.stringify(d.features || {}, null, 2)}</textarea>
+        </div>
+      `;
+    }
+
+    if (has("min")) html += `<div class="field"><label>min</label><input type="number" value="${esc(d.min ?? "")}" oninput="${upd}('min', this.value === '' ? '' : Number(this.value))"></div>`;
+    if (has("max")) html += `<div class="field"><label>max</label><input type="number" value="${esc(d.max ?? "")}" oninput="${upd}('max', this.value === '' ? '' : Number(this.value))"></div>`;
+    if (has("step")) html += `<div class="field"><label>step</label><input type="number" value="${esc(d.step ?? "")}" oninput="${upd}('step', this.value === '' ? '' : Number(this.value))"></div>`;
+
+    if (has("enabled_by")) html += refSelect("enabled_by");
+    if (has("inverted_by")) html += refSelect("inverted_by");
+    if (has("brightness_max_key")) html += refSelect("brightness_max_key");
+    if (has("alarm_key")) html += refSelect("alarm_key");
+
+    return html;
+  },
+
+  renderNewTemplatePage() {
+    const d = this._draft || {};
+    const upd = `this.getRootNode().host._draftSet`;
+    const updCb = `this.getRootNode().host._draftSetCheck`;
+    const hint = d.signal ? SIGNAL_HINTS[d.signal] : null;
+    const inBase = !!hint;
+    const fields = TYPE_FIELDS[d.type || "sensor"] || TYPE_FIELDS.sensor;
+    const has = (f) => fields.includes(f);
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Новый шаблон</span>
+        </div>
+        ${d.error ? `<div class="form-error">${esc(d.error)}</div>` : ""}
+        ${this._renderTargetSelectors(d)}
+        <div class="tpl-group">
+          <div class="tpl-group-title">Основное</div>
+          <div class="field"><label title="name">Название сущности</label>
+            <input type="text" value="${esc(d.name)}" placeholder="например, Температура воздуха"
+              oninput="this.getRootNode().host._draftNameSet(this.value)">
+          </div>
+          <div class="field"><label title="ключ шаблона">Ключ (технический) *</label>
+            <input type="text" value="${esc(d.key)}" placeholder="TEMPERATURE"
+              oninput="this.getRootNode().host._draftKeySet(this.value)">
+          </div>
+          <div class="field"><label title="type">Тип</label>
+            ${renderSelect(TYPES, d.type, `this.getRootNode().host._draftTypeChange(this.value)`)}
+          </div>
+          <div class="field"><label title="role">Роль: ключ</label>
+            <input type="checkbox" ${d.role === "key" ? "checked" : ""} onchange="${updCb}('role', this.checked ? 'key' : 'entity')">
+          </div>
+          <div class="field"><label title="signal">Сигнал</label>
+            <input type="text" value="${esc(d.signal)}" placeholder="например, term" oninput="this.getRootNode().host._draftSignalSet(this.value)">
+            ${inBase ? `<button class="small" title="Подставить поля из базы" onclick="this.getRootNode().host._applySignalHintFromButton()">из базы</button>` : ""}
+            <button class="small" title="Добавить/обновить в базе сигналов"
+              onclick="this.getRootNode().host._draftAddSignalHint()">${inBase ? "обновить в базе" : "добавить в базу известных ключей"}</button>
+            ${inBase ? `<button class="small danger" title="Удалить из базы"
+              onclick="this.getRootNode().host._draftDeleteSignalHint()">удалить из базы</button>` : ""}
+          </div>
+          ${hint && hint.description ? `<div class="hint" style="margin-left:108px;">${esc(hint.description)}</div>` : ""}
+          <div class="field"><label title="description">Описание</label>
+            <input type="text" value="${esc(d.description)}" placeholder="краткое описание сигнала"
+              oninput="${upd}('description', this.value)">
+          </div>
+          <div class="field"><label title="name_key">Ключ перевода</label>
+            <input type="text" value="${esc(d.name_key)}" oninput="${upd}('name_key', this.value)">
+          </div>
+          <div class="field"><label title="category">Категория</label>
+            ${renderSelect(CATEGORIES, d.category, `${upd}('category', this.value)`)}
+          </div>
+          <div class="field"><label title="icon">Иконка</label>
+            <div style="flex:1; min-width:0;">
+              <ha-icon-picker
+                data-icon-kind="draft"
+                data-icon-key="icon"
+                value="${esc(d.icon)}"></ha-icon-picker>
+            </div>
+          </div>
+          <div class="field"><label title="icon">Иконка (вручную)</label>
+            <input type="text" value="${esc(d.icon)}" placeholder="mdi:..."
+              oninput="${upd}('icon', this.value)">
+          </div>
+        </div>
+        <div class="tpl-group">
+          <div class="tpl-group-title">Данные (${esc(d.type || "sensor")})</div>
+          ${this._renderTypeSpecificFields(d)}
+        </div>
+        <div class="tpl-group">
+          <div class="tpl-group-title">Дополнительно</div>
+          <div class="field"><label title="text">Текст</label>
+            <input type="checkbox" ${d.text ? "checked" : ""} onchange="${updCb}('text', this.checked)">
+          </div>
+          <div class="field"><label title="timestamp">Время (timestamp)</label>
+            <input type="checkbox" ${d.timestamp ? "checked" : ""} onchange="${updCb}('timestamp', this.checked)">
+          </div>
+          <div class="field"><label title="cloud">Облако</label>
+            <input type="checkbox" ${d.cloud ? "checked" : ""} onchange="${updCb}('cloud', this.checked)">
+          </div>
+          <div class="field"><label title="unclear">Не подтверждено</label>
+            <input type="checkbox" ${d.unclear ? "checked" : ""} onchange="${updCb}('unclear', this.checked)">
+          </div>
+          <div class="field"><label title="reason">Причина</label>
+            <input type="text" value="${esc(d.reason)}" oninput="${upd}('reason', this.value)">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="primary" onclick="this.getRootNode().host.saveNewTemplate()">Создать шаблон</button>
+          <button onclick="this.getRootNode().host.cancelView()">Отмена</button>
+        </div>
+      </div>
+    `;
+  },
+
+  saveNewTemplate() {
+    const d = this._draft;
+    if (!d) return;
+
+    if (typeof this._collectIconPickers === "function") {
+      this._collectIconPickers();
+    }
+    const manual = this.shadowRoot && this.shadowRoot.querySelector('input[placeholder="mdi:..."]');
+    if (manual && typeof manual.value === "string" && manual.value.trim() !== (d.icon || "")) {
+      d.icon = manual.value.trim();
+      this.markDirty();
+    }
+
+    const rawKey = String(d.key || "").trim();
+    if (!/^[A-Za-z0-9_]+$/.test(rawKey)) {
+      d.error = "Ключ должен быть латиницей (A-Z, 0-9, _).";
+      this.renderContent();
+      return;
+    }
+    const clean = rawKey.toUpperCase();
+
+    if (!clean) { d.error = "Укажите ключ (технический)."; this.renderContent(); return; }
+    if (this.manifest._templates[clean]) { d.error = `Шаблон "${clean}" уже существует.`; this.renderContent(); return; }
+
+    const tpl = { type: (d.type || "sensor").trim(), signal: (d.signal || "").trim() || clean.toLowerCase() };
+    if (d.role === "key") tpl.role = "key";
+    if (d.name && d.name.trim()) tpl.name = d.name.trim();
+    if (d.name_key && d.name_key.trim()) tpl.name_key = d.name_key.trim();
+    if (d.category && d.category.trim()) tpl.category = d.category.trim();
+    if (d.icon && d.icon.trim()) tpl.icon = d.icon.trim();
+    if (d.device_class && d.device_class.trim()) tpl.device_class = d.device_class.trim();
+    if (d.unit && d.unit.trim()) tpl.unit = d.unit.trim();
+    if (d.state_class && d.state_class.trim()) tpl.state_class = d.state_class.trim();
+    if (d.enabled_by && d.enabled_by.trim()) tpl.enabled_by = d.enabled_by.trim();
+    if (d.inverted_by && d.inverted_by.trim()) tpl.inverted_by = d.inverted_by.trim();
+    if (d.brightness_max_key && d.brightness_max_key.trim()) tpl.brightness_max_key = d.brightness_max_key.trim();
+    if (d.alarm_key && d.alarm_key.trim()) tpl.alarm_key = d.alarm_key.trim();
+    if (d.utc !== "" && d.utc !== null && d.utc !== undefined) {
+      const v = d.utc;
+      if (typeof v === "string" && v.trim() !== "" && isNaN(Number(v))) tpl.utc = v.trim();
+      else if (v !== "") tpl.utc = Number(v);
+    }
+    if (d.reset_after !== "" && d.reset_after !== null && d.reset_after !== undefined) {
+      tpl.reset_after = Math.round(Number(d.reset_after));
+    }
+    if (d.text) tpl.text = true;
+    if (d.timestamp) tpl.timestamp = true;
+    if (d.cloud) tpl.cloud = true;
+    if (d.unclear) tpl.unclear = true;
+    if (d.reason && d.reason.trim()) tpl.reason = d.reason.trim();
+
+    if (d.value_map && typeof d.value_map === "object" && Object.keys(d.value_map).length) tpl.value_map = d.value_map;
+    if (Array.isArray(d.options) && d.options.length) tpl.options = d.options;
+    if (d.features && typeof d.features === "object" && Object.keys(d.features).length) tpl.features = d.features;
+
+    this.manifest._templates[clean] = tpl;
+    this.openTemplates.add(clean);
+
+    const target = d._target;
+    if (target && target.devKey) {
+      const dev = this.manifest[target.devKey];
+      if (dev) {
+        const ver = d._version || "base";
+        const container = ver === "base" ? dev.base : (dev.versions && dev.versions[ver]);
+        const sec = d._section || "sensors";
+        if (container) {
+          if (!container[sec]) container[sec] = [];
+          if (!container[sec].includes(clean)) container[sec].push(clean);
+        }
+      }
+    }
+
+    this.markDirty();
+    this.cancelView();
+    if (target && target.devKey) {
+      this.openDevice(target.devKey);
+    } else {
+      this.renderTemplates();
+    }
+  },
+
+  renderNewDevicePage() {
+    const d = this._draft || {};
+    const upd = `this.getRootNode().host._draftSet`;
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Новое устройство</span>
+        </div>
+        ${d.error ? `<div class="form-error">${esc(d.error)}</div>` : ""}
+        <div class="meta-block">
+          <div class="meta-title">Модель и производитель</div>
+          <div class="row"><label title="device_name">Название</label>
+            <input type="text" value="${esc(d.device_name)}" placeholder="например, Датчик температуры"
+              oninput="this.getRootNode().host._draftDeviceNameSet(this.value)">
+          </div>
+          <div class="row"><label title="model">Модель</label>
+            <input type="text" value="${esc(d.model)}" placeholder="например, my_model"
+              oninput="this.getRootNode().host._draftModelSet(this.value)">
+          </div>
+          <div class="row"><label title="ключ устройства">Ключ (технический) *</label>
+            <input type="text" value="${esc(d.key)}" placeholder="my_model"
+              oninput="this.getRootNode().host._draftKeySet(this.value)">
+          </div>
+          <div class="row"><label title="manufacturer">Производитель</label>
+            <input type="text" value="${esc(d.manufacturer)}" oninput="${upd}('manufacturer', this.value)">
+          </div>
+          <div class="row"><label title="photo">Фото</label>
+            <input type="text" value="${esc(d.photo)}" placeholder="/local/ujin/model.png" oninput="${upd}('photo', this.value)">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="primary" onclick="this.getRootNode().host.saveNewDevice()">Создать устройство</button>
+          <button onclick="this.getRootNode().host.cancelView()">Отмена</button>
+        </div>
+      </div>
+    `;
+  },
+
+  saveNewDevice() {
+    const d = this._draft;
+    if (!d) return;
+    const rawKey = String(d.key || "").trim();
+    if (!/^[a-z0-9_]+$/.test(rawKey)) {
+      d.error = "Ключ должен быть латиницей (a-z, 0-9, _).";
+      this.renderContent();
+      return;
+    }
+    const clean = rawKey;
+
+    if (!clean) { d.error = "Укажите ключ (технический)."; this.renderContent(); return; }
+    if (this.manifest[clean]) { d.error = `Устройство "${clean}" уже существует.`; this.renderContent(); return; }
+
+    const dev = {
+      device_name: (d.device_name || "").trim() || clean,
+      manufacturer: (d.manufacturer || "").trim() || "Ujin",
+      model: (d.model || "").trim() || clean,
+      base: {
+        switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
+        lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+        covers: [], unclear: []
+      },
+      versions: {}
+    };
+    if (d.photo && d.photo.trim()) dev.photo = d.photo.trim();
+
+    this.manifest[clean] = dev;
+    this.markDirty();
+    this.cancelView();
+    this.renderAll();
+  },
+
+  renderNewModulePage() {
+    const d = this._draft || {};
+    const upd = `this.getRootNode().host._draftSet`;
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Новый модуль</span>
+        </div>
+        ${d.error ? `<div class="form-error">${esc(d.error)}</div>` : ""}
+        <div class="meta-block">
+          <div class="row"><label title="m">m (код) *</label>
+            <input type="text" value="${esc(d.m)}" placeholder="1627" oninput="${upd}('m', this.value)">
+          </div>
+          <div class="row"><label title="model">Модель *</label>
+            <input type="text" value="${esc(d.model)}" placeholder="zgb_gs361a_h04" oninput="${upd}('model', this.value)">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="primary" onclick="this.getRootNode().host.saveNewModule()">Создать модуль</button>
+          <button onclick="this.getRootNode().host.cancelView()">Отмена</button>
+        </div>
+      </div>
+    `;
+  },
+
+  saveNewModule() {
+    const d = this._draft;
+    if (!d) return;
+    const m = String(d.m || "").trim();
+    if (!m) { d.error = "Укажите код m."; this.renderContent(); return; }
+    if (!/^\d+$/.test(m)) { d.error = "Код m должен быть числом."; this.renderContent(); return; }
+    if (this.manifest._modules[m]) { d.error = `Модуль m=${m} уже существует.`; this.renderContent(); return; }
+    const model = String(d.model || "").trim();
+    if (!model) { d.error = "Укажите модель."; this.renderContent(); return; }
+
+    this.manifest._modules[m] = model;
+    this.markDirty();
+    this.cancelView();
+    this.renderModules();
+  },
+};

@@ -20,11 +20,18 @@ export function renderBase(host, devKey, dev) {
 export function renderVersions(host, devKey, dev) {
   const versions = dev.versions || {};
   const vKeys = Object.keys(versions);
+
+  const addVersionBtn = `
+    <div style="margin:6px 0;">
+      <button class="small" onclick="this.getRootNode().host.addVersion('${devKey}')">+ версия</button>
+    </div>
+  `;
+
   if (vKeys.length === 0) {
-    return '<div class="hint">Версий нет (используется только base)</div>';
+    return `${addVersionBtn}<div class="hint">Версий нет (используется только base)</div>`;
   }
 
-  let html = "";
+  let html = addVersionBtn;
   for (const vid of vKeys) {
     const vDev = versions[vid];
     const isOpen = host.openVersions.has(`${devKey}_${vid}`);
@@ -42,6 +49,9 @@ export function renderVersions(host, devKey, dev) {
           <span class="tri">${isOpen ? "▼" : "▶"}</span>
           <b>Версия ${vid}</b>
           <span class="cnt">дельта</span>
+          <span class="actions">
+            <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteVersion('${devKey}','${vid}')">✕</button>
+          </span>
         </div>
         <div class="sec-body ${isOpen ? "open" : ""}">
           ${sectionsHtml || '<div class="hint">Пустая дельта (наследует base)</div>'}
