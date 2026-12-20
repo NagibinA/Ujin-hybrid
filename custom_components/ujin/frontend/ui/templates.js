@@ -2,8 +2,19 @@
 import {
   TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_TO_DOMAIN, TYPE_FIELDS
 } from "./constants.js";
-import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey } from "./helpers.js";
+import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey, mergedFields } from "./helpers.js";
 import { renderClimateFeatures } from "./climate_features.js";
+
+const ALL_FIELDS = [
+  "signal", "name", "name_key", "category", "icon",
+  "device_class", "unit", "state_class",
+  "value_map", "options", "features",
+  "min", "max", "step",
+  "text", "timestamp", "utc", "reset_after",
+  "enabled_by", "inverted_by",
+  "brightness_max_key", "alarm_key",
+  "cloud", "unclear", "reason",
+];
 
 export function renderTemplates(host) {
   const templates = (host.manifest && host.manifest._templates) || {};
@@ -150,6 +161,30 @@ function renderTemplateRefSelect(host, tplKey, field, current, knownList) {
   `;
 }
 
+function renderTemplateFieldsSelector(host, tplKey, tpl, effectiveFields) {
+  const active = new Set(effectiveFields || []);
+  const chips = ALL_FIELDS.map((f) => {
+    const on = active.has(f);
+    return `
+      <button class="small ${on ? "primary" : ""}" style="margin:2px;"
+        onclick="this.getRootNode().host.toggleTemplateField('${esc(tplKey)}','${esc(f)}')">
+        ${on ? "✓ " : ""}${esc(f)}
+      </button>
+    `;
+  }).join("");
+
+  return `
+    <div class="tpl-group">
+      <div class="tpl-group-title">Поля шаблона (какие показывать)</div>
+      <div style="display:flex; flex-wrap:wrap; gap:2px;">${chips}</div>
+      <div class="hint" style="margin-top:4px;">
+        Если не настроено — используются поля по типу <code>${esc(tpl.type || "sensor")}</code>.
+        <button class="small" onclick="this.getRootNode().host.resetTemplateFields('${esc(tplKey)}')">сбросить к типу</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderTemplateFields(host, tplKey, tpl) {
   const upd = `this.getRootNode().host.updateTemplate('${tplKey}'`;
   const name = tpl.name || "";
@@ -158,10 +193,14 @@ function renderTemplateFields(host, tplKey, tpl) {
   const translation = getTranslation(host, domain, nameKey);
   const knownList = collectKnownSignals(host.manifest);
   const type = tpl.type || "sensor";
-  const fields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor;
-  const has = (f) => fields.includes(f);
 
-  let fieldsHtml = `
+  const customFields = Array.isArray(tpl.fields) && tpl.fields.length ? tpl.fields : null;
+  const effectiveFields = customFields || mergedFields(TYPE_FIELDS[type] || TYPE_FIELDS.sensor, tpl);
+  const has = (f) => effectiveFields.includes(f);
+
+  let fieldsHtml = renderTemplateFieldsSelector(host, tplKey, tpl, effectiveFields);
+
+  fieldsHtml += `
     <div class="field"><label title="ключ шаблона">Ключ шаблона</label>
       <input type="text" value="${esc(tplKey)}"
         onchange="this.getRootNode().host.renameTemplate('${tplKey}', this.value)">
@@ -218,7 +257,7 @@ function renderTemplateFields(host, tplKey, tpl) {
   if (has("text")) fieldsHtml += `<div class="field"><label title="text">Текст</label><input type="checkbox" ${tpl.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>`;
   if (has("timestamp")) fieldsHtml += `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${tpl.timestamp ? "checked" : ""} onchange="${upd},'timestamp',this.checked)"></div>`;
   if (has("utc")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "utc", tpl.utc, knownList);
-  if (has("reset_after") && type === "binary_sensor") fieldsHtml += `
+  if (has("reset_after")) fieldsHtml += `
     <div class="field"><label title="reset_after">Импульс, мс</label>
       <input type="number" step="1" min="0" value="${tpl.reset_after ?? ""}"
         onchange="${upd},'reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">

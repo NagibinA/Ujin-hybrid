@@ -2,12 +2,25 @@
 import {
   TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_FIELDS
 } from "./constants.js";
-import { esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey } from "./helpers.js";
+import {
+  esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey, mergedFields
+} from "./helpers.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
   "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+];
+
+const ALL_FIELDS = [
+  "signal", "name", "name_key", "category", "icon",
+  "device_class", "unit", "state_class",
+  "value_map", "options", "features",
+  "min", "max", "step",
+  "text", "timestamp", "utc", "reset_after",
+  "enabled_by", "inverted_by",
+  "brightness_max_key", "alarm_key",
+  "cloud", "unclear", "reason",
 ];
 
 export const createViews = {
@@ -20,6 +33,7 @@ export const createViews = {
       cloud: false, unclear: false, reason: "",
       enabled_by: "", inverted_by: "", brightness_max_key: "", alarm_key: "",
       value_map: {}, options: [], features: {},
+      fields: null,
       _target: null,
       _section: "sensors",
       _version: "base",
@@ -232,6 +246,28 @@ export const createViews = {
     catch (e) { alert("Ошибка в JSON: " + e.message); }
   },
 
+  _draftToggleField(field) {
+    const d = this._draft;
+    if (!d) return;
+    const type = d.type || "sensor";
+    if (!Array.isArray(d.fields)) {
+      d.fields = mergedFields(TYPE_FIELDS[type] || TYPE_FIELDS.sensor, d);
+    }
+    const idx = d.fields.indexOf(field);
+    if (idx >= 0) d.fields.splice(idx, 1);
+    else d.fields.push(field);
+    if (d.fields.length === 0) d.fields = null;
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftResetFields() {
+    if (!this._draft) return;
+    this._draft.fields = null;
+    this.markDirty();
+    this.renderContent();
+  },
+
   _renderTargetSelectors(d) {
     const target = d._target;
     if (!target || !target.devKey) return "";
@@ -263,9 +299,10 @@ export const createViews = {
     const upd = `this.getRootNode().host._draftSet`;
     const knownList = collectKnownSignals(this.manifest);
     const type = d.type || "sensor";
-    const fields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor;
-
-    const has = (f) => fields.includes(f);
+    const effective = Array.isArray(d.fields) && d.fields.length
+      ? d.fields
+      : mergedFields(TYPE_FIELDS[type] || TYPE_FIELDS.sensor, d);
+    const has = (f) => effective.includes(f);
 
     const refSelect = (field) => {
       const cur = d[field] === undefined || d[field] === null ? "" : String(d[field]);
@@ -281,69 +318,45 @@ export const createViews = {
 
     let html = "";
 
-    if (has("device_class") || has("unit") || has("state_class") || has("utc")) {
-      if (has("device_class")) {
-        html += `<div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, d.device_class, `${upd}('device_class', this.value)`)}</div>`;
-      }
-      if (has("unit")) {
-        html += `<div class="field"><label>unit</label>${renderSelect(UNITS, d.unit, `${upd}('unit', this.value)`)}</div>`;
-      }
-      if (has("state_class")) {
-        html += `<div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, d.state_class, `${upd}('state_class', this.value)`)}</div>`;
-      }
-      if (has("utc")) {
-        html += `
-          <div class="field"><label>utc</label>
-            <input type="text" value="${esc(d.utc)}" placeholder="ключ или минуты"
-              oninput="${upd}('utc', (() => { const v = this.value.trim(); if (v === '') return ''; if (/^[a-zA-Z_]/.test(v)) return v; const n = Number(v); return isNaN(n) ? v : n; })())">
-          </div>
-        `;
-      }
-    }
-
-    if (has("value_map")) {
-      html += `
-        <div class="field" style="flex-direction:column;align-items:flex-start;">
-          <label>value_map (JSON)</label>
-          <textarea class="json-area" rows="5"
-            onchange="this.getRootNode().host._draftJson('value_map', this.value)">${JSON.stringify(d.value_map || {}, null, 2)}</textarea>
-        </div>
-      `;
-    }
-
-    if (has("reset_after")) {
-      html += `
-        <div class="field"><label>reset_after (мс)</label>
-          <input type="number" step="1" min="0" value="${esc(d.reset_after)}"
-            oninput="${upd}('reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
-        </div>
-      `;
-    }
-
-    if (has("options")) {
-      html += `
-        <div class="field" style="flex-direction:column;align-items:flex-start;">
-          <label>options (JSON)</label>
-          <textarea class="json-area" rows="6"
-            onchange="this.getRootNode().host._draftJson('options', this.value)">${JSON.stringify(d.options || [], null, 2)}</textarea>
-        </div>
-      `;
-    }
-
-    if (has("features")) {
-      html += `
-        <div class="field" style="flex-direction:column;align-items:flex-start;">
-          <label>features (JSON)</label>
-          <textarea class="json-area" rows="8"
-            onchange="this.getRootNode().host._draftJson('features', this.value)">${JSON.stringify(d.features || {}, null, 2)}</textarea>
-        </div>
-      `;
-    }
-
+    if (has("device_class")) html += `<div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, d.device_class, `${upd}('device_class', this.value)`)}</div>`;
+    if (has("unit")) html += `<div class="field"><label>unit</label>${renderSelect(UNITS, d.unit, `${upd}('unit', this.value)`)}</div>`;
+    if (has("state_class")) html += `<div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, d.state_class, `${upd}('state_class', this.value)`)}</div>`;
+    if (has("utc")) html += `
+      <div class="field"><label>utc</label>
+        <input type="text" value="${esc(d.utc)}" placeholder="ключ или минуты"
+          oninput="${upd}('utc', (() => { const v = this.value.trim(); if (v === '') return ''; if (/^[a-zA-Z_]/.test(v)) return v; const n = Number(v); return isNaN(n) ? v : n; })())">
+      </div>
+    `;
+    if (has("value_map")) html += `
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>value_map (JSON)</label>
+        <textarea class="json-area" rows="5"
+          onchange="this.getRootNode().host._draftJson('value_map', this.value)">${JSON.stringify(d.value_map || {}, null, 2)}</textarea>
+      </div>
+    `;
+    if (has("reset_after")) html += `
+      <div class="field"><label>reset_after (мс)</label>
+        <input type="number" step="1" min="0" value="${esc(d.reset_after)}"
+          oninput="${upd}('reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
+      </div>
+    `;
+    if (has("options")) html += `
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>options (JSON)</label>
+        <textarea class="json-area" rows="6"
+          onchange="this.getRootNode().host._draftJson('options', this.value)">${JSON.stringify(d.options || [], null, 2)}</textarea>
+      </div>
+    `;
+    if (has("features")) html += `
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>features (JSON)</label>
+        <textarea class="json-area" rows="8"
+          onchange="this.getRootNode().host._draftJson('features', this.value)">${JSON.stringify(d.features || {}, null, 2)}</textarea>
+      </div>
+    `;
     if (has("min")) html += `<div class="field"><label>min</label><input type="number" value="${esc(d.min ?? "")}" oninput="${upd}('min', this.value === '' ? '' : Number(this.value))"></div>`;
     if (has("max")) html += `<div class="field"><label>max</label><input type="number" value="${esc(d.max ?? "")}" oninput="${upd}('max', this.value === '' ? '' : Number(this.value))"></div>`;
     if (has("step")) html += `<div class="field"><label>step</label><input type="number" value="${esc(d.step ?? "")}" oninput="${upd}('step', this.value === '' ? '' : Number(this.value))"></div>`;
-
     if (has("enabled_by")) html += refSelect("enabled_by");
     if (has("inverted_by")) html += refSelect("inverted_by");
     if (has("brightness_max_key")) html += refSelect("brightness_max_key");
@@ -352,14 +365,43 @@ export const createViews = {
     return html;
   },
 
+  _renderDraftFieldsSelector(d) {
+    const effective = Array.isArray(d.fields) && d.fields.length
+      ? d.fields
+      : mergedFields(TYPE_FIELDS[d.type || "sensor"] || TYPE_FIELDS.sensor, d);
+    const active = new Set(effective);
+    const chips = ALL_FIELDS.map((f) => {
+      const on = active.has(f);
+      return `
+        <button class="small ${on ? "primary" : ""}" style="margin:2px;"
+          onclick="this.getRootNode().host._draftToggleField('${esc(f)}')">
+          ${on ? "✓ " : ""}${esc(f)}
+        </button>
+      `;
+    }).join("");
+
+    return `
+      <div class="tpl-group">
+        <div class="tpl-group-title">Поля шаблона (какие показывать)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:2px;">${chips}</div>
+        <div class="hint" style="margin-top:4px;">
+          По умолчанию — поля по типу <code>${esc(d.type || "sensor")}</code>.
+          <button class="small" onclick="this.getRootNode().host._draftResetFields()">сбросить к типу</button>
+        </div>
+      </div>
+    `;
+  },
+
   renderNewTemplatePage() {
     const d = this._draft || {};
     const upd = `this.getRootNode().host._draftSet`;
     const updCb = `this.getRootNode().host._draftSetCheck`;
     const hint = d.signal ? SIGNAL_HINTS[d.signal] : null;
     const inBase = !!hint;
-    const fields = TYPE_FIELDS[d.type || "sensor"] || TYPE_FIELDS.sensor;
-    const has = (f) => fields.includes(f);
+    const effective = Array.isArray(d.fields) && d.fields.length
+      ? d.fields
+      : mergedFields(TYPE_FIELDS[d.type || "sensor"] || TYPE_FIELDS.sensor, d);
+    const has = (f) => effective.includes(f);
 
     return `
       <div class="device-page">
@@ -369,6 +411,7 @@ export const createViews = {
         </div>
         ${d.error ? `<div class="form-error">${esc(d.error)}</div>` : ""}
         ${this._renderTargetSelectors(d)}
+        ${this._renderDraftFieldsSelector(d)}
         <div class="tpl-group">
           <div class="tpl-group-title">Основное</div>
           <div class="field"><label title="name">Название сущности</label>
@@ -423,15 +466,9 @@ export const createViews = {
         </div>
         <div class="tpl-group">
           <div class="tpl-group-title">Дополнительно</div>
-          <div class="field"><label title="text">Текст</label>
-            <input type="checkbox" ${d.text ? "checked" : ""} onchange="${updCb}('text', this.checked)">
-          </div>
-          <div class="field"><label title="timestamp">Время (timestamp)</label>
-            <input type="checkbox" ${d.timestamp ? "checked" : ""} onchange="${updCb}('timestamp', this.checked)">
-          </div>
-          <div class="field"><label title="cloud">Облако</label>
-            <input type="checkbox" ${d.cloud ? "checked" : ""} onchange="${updCb}('cloud', this.checked)">
-          </div>
+          ${has("text") ? `<div class="field"><label title="text">Текст</label><input type="checkbox" ${d.text ? "checked" : ""} onchange="${updCb}('text', this.checked)"></div>` : ""}
+          ${has("timestamp") ? `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${d.timestamp ? "checked" : ""} onchange="${updCb}('timestamp', this.checked)"></div>` : ""}
+          ${has("cloud") ? `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${d.cloud ? "checked" : ""} onchange="${updCb}('cloud', this.checked)"></div>` : ""}
           <div class="field"><label title="unclear">Не подтверждено</label>
             <input type="checkbox" ${d.unclear ? "checked" : ""} onchange="${updCb}('unclear', this.checked)">
           </div>
@@ -498,9 +535,15 @@ export const createViews = {
     if (d.unclear) tpl.unclear = true;
     if (d.reason && d.reason.trim()) tpl.reason = d.reason.trim();
 
+    if (d.min !== undefined && d.min !== "") tpl.min = Number(d.min);
+    if (d.max !== undefined && d.max !== "") tpl.max = Number(d.max);
+    if (d.step !== undefined && d.step !== "") tpl.step = Number(d.step);
+
     if (d.value_map && typeof d.value_map === "object" && Object.keys(d.value_map).length) tpl.value_map = d.value_map;
     if (Array.isArray(d.options) && d.options.length) tpl.options = d.options;
     if (d.features && typeof d.features === "object" && Object.keys(d.features).length) tpl.features = d.features;
+
+    if (Array.isArray(d.fields) && d.fields.length) tpl.fields = Array.from(new Set(d.fields));
 
     this.manifest._templates[clean] = tpl;
     this.openTemplates.add(clean);

@@ -12,44 +12,39 @@ export const templateActions = {
     this.renderTemplates();
   },
 
-  renameTemplate(oldKey, rawNewKey) {
-    const newKey = String(rawNewKey || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-    if (!newKey || newKey === oldKey) return;
-    if (!this.manifest || !this.manifest._templates) return;
-    if (!this.manifest._templates[oldKey]) return;
-    if (this.manifest._templates[newKey]) {
-      alert(`Шаблон "${newKey}" уже существует.`);
-      this.renderTemplates();
-      return;
-    }
+  toggleTemplateField(tplKey, field) {
+    const tpl = this.manifest._templates[tplKey];
+    if (!tpl) return;
 
-    // 1. Перенос шаблона.
-    this.manifest._templates[newKey] = this.manifest._templates[oldKey];
-    delete this.manifest._templates[oldKey];
-
-    // 2. Замена ссылок во всех устройствах/версиях/секциях.
-    const devKeys = Object.keys(this.manifest).filter(k => !k.startsWith("_"));
-    for (const devKey of devKeys) {
-      const dev = this.manifest[devKey];
-      const containers = [dev.base, ...Object.values(dev.versions || {})];
-      for (const c of containers) {
-        if (!c || typeof c !== "object") continue;
-        for (const sec of Object.keys(c)) {
-          const list = c[sec];
-          if (!Array.isArray(list)) continue;
-          for (let i = 0; i < list.length; i++) {
-            if (list[i] === oldKey) list[i] = newKey;
-          }
-        }
+    if (!Array.isArray(tpl.fields)) {
+      // инициализируем текущим эффективным набором (по типу + фактически присутствующие поля)
+      const type = tpl.type || "sensor";
+      const base = (this.manifest._typeFields && this.manifest._typeFields[type]) || null;
+      const fallback = [
+        "signal", "name", "name_key", "category", "icon",
+        "device_class", "unit", "state_class",
+      ];
+      const arr = new Set(base || fallback);
+      for (const k of Object.keys(tpl)) {
+        if (k.startsWith("_") || k === "fields") continue;
+        arr.add(k);
       }
+      tpl.fields = Array.from(arr);
     }
 
-    // 3. openTemplates: старый ключ → новый.
-    if (this.openTemplates.has(oldKey)) {
-      this.openTemplates.delete(oldKey);
-      this.openTemplates.add(newKey);
-    }
+    const idx = tpl.fields.indexOf(field);
+    if (idx >= 0) tpl.fields.splice(idx, 1);
+    else tpl.fields.push(field);
 
+    if (tpl.fields.length === 0) delete tpl.fields;
+    this.markDirty();
+    this.renderTemplates();
+  },
+
+  resetTemplateFields(tplKey) {
+    const tpl = this.manifest._templates[tplKey];
+    if (!tpl) return;
+    delete tpl.fields;
     this.markDirty();
     this.renderTemplates();
   },
@@ -57,34 +52,20 @@ export const templateActions = {
   updateTemplate(tplKey, field, value) {
     const tpl = this.manifest._templates[tplKey];
     if (!tpl) return;
-
-    const current = tpl[field];
     const boolFields = ["text", "timestamp", "cloud", "unclear"];
-    let changed = false;
-
     if (boolFields.includes(field)) {
-      const next = !!value;
-      if (!!current === next) return;
-      if (next) tpl[field] = true;
+      if (value) tpl[field] = true;
       else delete tpl[field];
-      changed = true;
     } else if (field === "role") {
-      const next = value === "key" ? "key" : undefined;
-      if ((current || undefined) === next) return;
-      if (next) tpl.role = next;
+      if (value === "key") tpl.role = "key";
       else delete tpl.role;
-      changed = true;
-    } else if (value === "" && ["name", "name_key", "reason", "reset_after", "utc"].includes(field)) {
-      if (current === undefined) return;
+    } else if (value === "" && ["name", "name_key", "reason", "time_format", "reset_after", "utc"].includes(field)) {
       delete tpl[field];
-      changed = true;
     } else {
-      if (current === value) return;
       tpl[field] = value;
-      changed = true;
     }
-
-    if (changed) this.markDirty();
+    this.markDirty();
+    if (field === "type") this.renderTemplates();
   },
 
   updateTemplateJson(tplKey, field, jsonString) {

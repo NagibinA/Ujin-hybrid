@@ -120,3 +120,15 @@ export function sanitizeKey(value, upper = false) {
   s = s.replace(/[^a-zA-Z0-9_]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "");
   return upper ? s.toUpperCase() : s.toLowerCase();
 }
+
+// Объединение: поля по типу + фактически присутствующие ключи в объекте (кроме служебных).
+export function mergedFields(baseFields, item) {
+  const out = new Set(Array.isArray(baseFields) ? baseFields : []);
+  if (item && typeof item === "object") {
+    for (const k of Object.keys(item)) {
+      if (k.startsWith("_")) continue;
+      out.add(k);
+    }
+  }
+  return Array.from(out);
+}

@@ -48,22 +48,23 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
     `;
   }
 
+  const versions = Object.keys(host.manifest[devKey].versions || {});
   const moveHtml = `
     <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
       <label>Перенос</label>
       <select onchange="this.getRootNode().host.moveItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},this.value)" style="flex:1;">
         <option value="">— куда перенести —</option>
         ${containerType === "ver" ? `<option value="base">в base</option>` : ""}
-        ${Object.keys(host.manifest[devKey].versions || {}).filter(v => v !== versionId).map(v =>
+        ${versions.filter(v => v !== versionId).map(v =>
           `<option value="ver:${v}">в версию ${v}</option>`
         ).join("")}
       </select>
     </div>
   `;
 
+  const targetSections = ["sensors", "switches", "binary_sensors", "numbers", "climate", "selects", "buttons", "lights", "valves", "texts", "covers", "meters"];
   let promoteHtml = "";
-  if (sec === "unclear" && isRef) {
-    const targetSections = ["sensors", "switches", "binary_sensors", "numbers", "climate", "selects", "buttons", "lights", "valves", "texts", "covers", "meters"];
+  if (sec === "unclear") {
     promoteHtml = `
       <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
         <label>Повысить в</label>
@@ -73,7 +74,7 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
         </select>
       </div>
     `;
-  } else if (sec !== "unclear" && isRef) {
+  } else if (isRef) {
     promoteHtml = `
       <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
         <label>Понизить</label>

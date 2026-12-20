@@ -1,5 +1,49 @@
 // ui/actions_sections.js
 
+function isPlainObject(v) {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+function ensureTemplateForObject(host, obj, preferredSection) {
+  if (!obj || !obj.signal) return null;
+  if (!host.manifest._templates) host.manifest._templates = {};
+
+  const signal = String(obj.signal);
+  const templates = host.manifest._templates;
+
+  // уже есть шаблон с таким signal — переиспользуем
+  for (const [key, tpl] of Object.entries(templates)) {
+    if (tpl && String(tpl.signal || "") === signal) return key;
+  }
+
+  // новый ключ
+  const base = String(signal).toUpperCase().replace(/[^A-Z0-9_]/g, "_") || "SIGNAL";
+  let key = base;
+  let n = 2;
+  while (templates[key]) {
+    key = `${base}_${n}`;
+    n += 1;
+  }
+
+  const tpl = {
+    type: obj.type || "sensor",
+    signal,
+  };
+  const copyFields = [
+    "name", "name_key", "category", "icon", "device_class", "unit", "state_class",
+    "text", "timestamp", "utc", "reset_after",
+    "enabled_by", "inverted_by", "brightness_max_key", "alarm_key",
+    "cloud", "value_map", "options", "features",
+    "min", "max", "step",
+  ];
+  for (const f of copyFields) {
+    if (obj[f] !== undefined) tpl[f] = obj[f];
+  }
+
+  templates[key] = tpl;
+  return key;
+}
+
 export const sectionActions = {
   _resolveContainer(devKey, containerType, versionId) {
     const dev = this.manifest[devKey];
@@ -40,7 +84,7 @@ export const sectionActions = {
     const ref = container[section][index];
     if (typeof ref === "string") {
       this.updateTemplate(ref, field, value);
-    } else if (ref && typeof ref === "object") {
+    } else if (isPlainObject(ref)) {
       if (ref[field] === value) return;
       ref[field] = value;
       this.markDirty();
@@ -53,7 +97,7 @@ export const sectionActions = {
     const ref = container[section][index];
     if (typeof ref === "string") {
       this.updateTemplateJson(ref, field, jsonString);
-    } else if (ref && typeof ref === "object") {
+    } else if (isPlainObject(ref)) {
       try {
         const parsed = JSON.parse(jsonString);
         if (JSON.stringify(ref[field]) === JSON.stringify(parsed)) return;
@@ -77,6 +121,54 @@ export const sectionActions = {
     if (this.currentDevice) this.renderContent(); else this.renderDevices();
   },
 
+  _moveRef(ref, fromContainer, fromSection, index, toContainer, toSection) {
+    if (!toContainer[toSection]) toContainer[toSection] = [];
+
+    const refName = typeof ref === "string" ? ref : null;
+    const refObj = isPlainObject(ref) ? ref : null;
+
+    let refSignal = null;
+    let pushValue = ref;
+
+    if (refName) {
+      const tpl = this.manifest._templates[refName] || {};
+      refSignal = tpl.signal || refName;
+      pushValue = refName;
+    } else if (refObj) {
+      if (refObj.signal) {
+        const tplKey = ensureTemplateForObject(this, refObj, toSection);
+        if (tplKey) {
+          refSignal = refObj.signal;
+          pushValue = tplKey;
+        } else {
+          refSignal = refObj.signal;
+          pushValue = refObj;
+        }
+      } else {
+        refSignal = refObj.name || "—";
+        pushValue = refObj;
+      }
+    } else {
+      return false;
+    }
+
+    const duplicate = toContainer[toSection].some(x => {
+      if (typeof x === "string") {
+        const t = this.manifest._templates[x];
+        return (t && t.signal) === refSignal || x === refName;
+      }
+      return x && x.signal === refSignal;
+    });
+    if (duplicate) {
+      alert(`Элемент с signal="${refSignal}" уже есть в целевой секции`);
+      return false;
+    }
+
+    fromContainer[fromSection].splice(index, 1);
+    toContainer[toSection].push(pushValue);
+    return true;
+  },
+
   moveItem(devKey, fromType, fromVid, section, index, targetValue) {
     if (!targetValue) return;
     const dev = this.manifest[devKey];
@@ -94,30 +186,11 @@ export const sectionActions = {
       toContainer = dev.versions[toVid];
     } else return;
 
-    fromContainer[section].splice(index, 1);
-    if (!toContainer[section]) toContainer[section] = [];
-
-    const refName = typeof ref === "string" ? ref : null;
-    const refSignal = refName
-      ? (this.manifest._templates[refName] && this.manifest._templates[refName].signal) || refName
-      : (ref && ref.signal);
-
-    const duplicate = toContainer[section].some(x => {
-      if (typeof x === "string") {
-        const t = this.manifest._templates[x];
-        return (t && t.signal) === refSignal || x === refName;
-      }
-      return x && x.signal === refSignal;
-    });
-    if (duplicate) {
-      alert(`Элемент с signal="${refSignal}" уже есть в целевой секции`);
-      fromContainer[section].push(ref);
-      return;
+    const ok = this._moveRef(ref, fromContainer, section, index, toContainer, section);
+    if (ok) {
+      this.markDirty();
+      if (this.currentDevice) this.renderContent(); else this.renderDevices();
     }
-
-    toContainer[section].push(ref);
-    this.markDirty();
-    if (this.currentDevice) this.renderContent(); else this.renderDevices();
   },
 
   promoteItem(devKey, containerType, versionId, index, targetSection) {
@@ -129,15 +202,24 @@ export const sectionActions = {
 
     const ref = container.unclear[index];
     if (ref === undefined) return;
-    const refName = typeof ref === "string" ? ref : null;
-    if (!refName) { alert("Можно повышать только строки-ссылки"); return; }
 
-    const tpl = this.manifest._templates[refName];
+    const refName = typeof ref === "string" ? ref : null;
+    const refObj = isPlainObject(ref) ? ref : null;
+
+    let tplKey = null;
+    if (refName) {
+      tplKey = refName;
+    } else if (refObj) {
+      tplKey = ensureTemplateForObject(this, refObj, targetSection);
+    }
+    if (!tplKey) return;
+
+    const tpl = this.manifest._templates[tplKey];
     if (!tpl) return;
 
     if (!container[targetSection]) container[targetSection] = [];
     const dup = container[targetSection].some(x => {
-      if (typeof x === "string") return x === refName;
+      if (typeof x === "string") return x === tplKey;
       return x && x.signal === tpl.signal;
     });
     if (dup) { alert("В целевой секции уже есть этот сигнал"); return; }
@@ -145,7 +227,7 @@ export const sectionActions = {
     delete tpl.unclear;
     delete tpl.reason;
     container.unclear.splice(index, 1);
-    container[targetSection].push(refName);
+    container[targetSection].push(tplKey);
     this.markDirty();
     if (this.currentDevice) this.renderContent(); else this.renderDevices();
   },
@@ -157,17 +239,28 @@ export const sectionActions = {
     if (!container || !container[section]) return;
 
     const ref = container[section][index];
-    if (typeof ref !== "string") { alert("Понижать можно только строки-ссылки"); return; }
-    const tpl = this.manifest._templates[ref];
-    if (!tpl) return;
+    if (ref === undefined) return;
 
     if (!container.unclear) container.unclear = [];
-    if (container.unclear.some(x => x === ref)) { alert("Уже в unclear"); return; }
 
-    if (!tpl.reason) tpl.reason = "Не подтверждено.";
-    tpl.unclear = true;
+    let tplKey = null;
+    if (typeof ref === "string") {
+      tplKey = ref;
+    } else if (isPlainObject(ref)) {
+      tplKey = ensureTemplateForObject(this, ref, "unclear");
+    }
+    if (!tplKey) return;
+
+    if (container.unclear.some(x => x === tplKey)) { alert("Уже в unclear"); return; }
+
+    const tpl = this.manifest._templates[tplKey];
+    if (tpl) {
+      if (!tpl.reason) tpl.reason = "Не подтверждено.";
+      tpl.unclear = true;
+    }
+
     container[section].splice(index, 1);
-    container.unclear.push(ref);
+    container.unclear.push(tplKey);
     this.markDirty();
     if (this.currentDevice) this.renderContent(); else this.renderDevices();
   },

@@ -2,7 +2,7 @@
 import {
   CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, SEC_TO_DOMAIN, TYPE_FIELDS
 } from "./constants.js";
-import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey } from "./helpers.js";
+import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey, mergedFields } from "./helpers.js";
 
 const ROLES = ["entity", "key"];
 
@@ -100,7 +100,8 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
   const name = item.name || "";
   const nameKey = item.name_key || "";
   const type = item.type || SEC_TO_DOMAIN[sec] || "sensor";
-  const fields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor;
+  const customFields = Array.isArray(item.fields) && item.fields.length ? item.fields : null;
+  const fields = customFields || mergedFields(TYPE_FIELDS[type] || TYPE_FIELDS.sensor, item);
   const has = (f) => fields.includes(f);
 
   const domain = SEC_TO_DOMAIN[sec] || sec;
