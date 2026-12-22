@@ -350,5 +350,59 @@
     "category": "diagnostic",
     "name": "Время движения",
     "description": "Время последнего срабатывания датчика движения."
+  },
+  "in2adc": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "АЦП второго входа",
+    "description": "АЦП второго входа"
+  },
+  "imp1": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Количество импульсов на 1 входе",
+    "description": "Количество импульсов на 1 входе"
+  },
+  "reset": {
+    "type": "button",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "reset",
+    "description": "Сброс устройства"
+  },
+  "wet_clean": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Влажная уборка",
+    "description": "Режим влажной уборки"
+  },
+  "ld-brk": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Датчиков протечки",
+    "description": "Количество присоединенных датчиков протечки"
+  },
+  "rssi-sen": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Уровень сигнала датчика",
+    "description": "Уровень сигнала датчика протечки"
   }
 }

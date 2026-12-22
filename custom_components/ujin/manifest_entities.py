@@ -125,6 +125,37 @@ def _merge_unclear(
     return out
 
 
+def strip_empty_sections(data: dict[str, Any]) -> dict[str, Any]:
+    """Удаляет пустые секции из base/versions и плоского формата устройств.
+
+    Секции с пустым списком и отсутствующие секции для сборки равнозначны
+    (model() подставляет [], пустая версия наследует base), поэтому удаление
+    пустых списков ничего не меняет в работе интеграции — только чистит файл.
+    Секции texts и covers под будущее не трогаются.
+    Изменяет data на месте и возвращает её же.
+    """
+    if not isinstance(data, dict):
+        return data
+    for key, body in data.items():
+        if key.startswith("_") or not isinstance(body, dict):
+            continue
+        containers: list[dict[str, Any]] = []
+        base = body.get("base")
+        if isinstance(base, dict):
+            containers.append(base)
+        versions = body.get("versions")
+        if isinstance(versions, dict):
+            containers.extend(v for v in versions.values() if isinstance(v, dict))
+        if not isinstance(base, dict) and not isinstance(versions, dict):
+            containers.append(body)
+        for c in containers:
+            for sec in list(c.keys()):
+                if sec in _ALL_SECTIONS:
+                    if isinstance(c[sec], list) and len(c[sec]) == 0:
+                        del c[sec]
+    return data
+
+
 class UjinManifest:
     def __init__(self, data: dict[str, Any]):
         self._data = data
@@ -222,17 +253,22 @@ _manifest_mtime: float | None = None
 
 def get_manifest() -> UjinManifest:
     global _manifest, _manifest_mtime
-    if _manifest is None:
-        path = Path(__file__).parent / _MANIFEST_FILE
+    path = Path(__file__).parent / _MANIFEST_FILE
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        _manifest = UjinManifest({})
+        _manifest_mtime = None
+        return _manifest
+    if _manifest is None or mtime != _manifest_mtime:
         try:
-            mtime = path.stat().st_mtime
-        except OSError:
-            _manifest = UjinManifest({})
-            _manifest_mtime = None
-            return _manifest
-        _manifest = UjinManifest(json.loads(path.read_text(encoding="utf-8")))
-        _manifest_mtime = mtime
-        _LOGGER.info("UJIN манифест загружен (sync fallback): %s", path.name)
+            _manifest = UjinManifest(json.loads(path.read_text(encoding="utf-8")))
+            _manifest_mtime = mtime
+            _LOGGER.info("UJIN манифест загружен (sync): %s", path.name)
+        except (OSError, ValueError) as err:
+            _LOGGER.warning("UJIN: failed to read manifest: %s", err)
+            if _manifest is None:
+                _manifest = UjinManifest({})
     return _manifest
 
 

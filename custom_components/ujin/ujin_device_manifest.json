@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "3.1",
-    "created": "2026-12-20",
-    "integration_version": "4.9.1"
+    "manifest_version": "4.0",
+    "created": "2026-12-22",
+    "integration_version": "4.10.0"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -406,7 +406,7 @@
       "name_key": "pir",
       "category": "main",
       "device_class": "MOTION",
-      "enabled_by": "pir-en"
+      "enabled_by": ""
     },
     "PUSH_T1": {
       "type": "binary_sensor",
@@ -1113,7 +1113,7 @@
       "category": "config",
       "text": false
     },
-    "PUSH_TIME": {
+    "PUSH_W1": {
       "type": "sensor",
       "signal": "push-w1",
       "name": "Последнее нажатие кнопки 1 в",
@@ -1122,6 +1122,25 @@
       "icon": "phu:button",
       "timestamp": true,
       "utc": 180
+    },
+    "PUSH_W0": {
+      "type": "sensor",
+      "signal": "push-w1",
+      "name": "Последнее нажатие кнопки в",
+      "device_class": "timestamp",
+      "text": true,
+      "icon": "phu:button",
+      "timestamp": true,
+      "utc": 180
+    },
+    "PUSH_TIME0": {
+      "type": "binary_sensor",
+      "signal": "push-w1",
+      "name": "Нажата кнопка",
+      "device_class": "",
+      "utc": "time-utc",
+      "text": true,
+      "reset_after": 700
     },
     "PUSH_TIME1": {
       "type": "binary_sensor",
@@ -1150,96 +1169,6 @@
       "text": true,
       "icon": "phu:button"
     },
-    "TM_RELE1": {
-      "type": "sensor",
-      "signal": "tm_rele1",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "TM_RELE2": {
-      "type": "sensor",
-      "signal": "tm_rele2",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN1C": {
-      "type": "sensor",
-      "signal": "in1c",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN2C": {
-      "type": "sensor",
-      "signal": "in2c",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN1O": {
-      "type": "sensor",
-      "signal": "in1o",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN2O": {
-      "type": "sensor",
-      "signal": "in2o",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "INRT1": {
-      "type": "sensor",
-      "signal": "inrt1",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "INRT2": {
-      "type": "sensor",
-      "signal": "inrt2",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN2ADC": {
-      "type": "sensor",
-      "signal": "in2adc",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN1_MEA": {
-      "type": "sensor",
-      "signal": "in1-mea",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IN2_HYST": {
-      "type": "sensor",
-      "signal": "in2-hyst",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "REBOOT_TIME": {
-      "type": "sensor",
-      "signal": "reboot_time",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "IMP1": {
-      "type": "sensor",
-      "signal": "imp1",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "LEN_IMP": {
-      "type": "sensor",
-      "signal": "len-imp",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
-    "EXT_MOD": {
-      "type": "sensor",
-      "signal": "ext_mod",
-      "unclear": true,
-      "reason": "Не подтверждено (из инбокса)."
-    },
     "PIR_TIME": {
       "type": "sensor",
       "signal": "pir-time",
@@ -1261,6 +1190,39 @@
       "name": "Время сработки входа 2",
       "text": true,
       "timestamp": true
+    },
+    "RESET": {
+      "type": "button",
+      "signal": "reset",
+      "icon": "mdi:lock-reset",
+      "name": "Перезагрузка",
+      "category": "config"
+    },
+    "IMP1": {
+      "type": "sensor",
+      "signal": "imp1",
+      "name": "Количество импульсов на 1 входе",
+      "category": "main"
+    },
+    "WET_CLEAN": {
+      "type": "switch",
+      "signal": "wet_clean",
+      "name": "Влажная уборка",
+      "category": "config",
+      "icon": "bianca:extra-water"
+    },
+    "LD_BRK": {
+      "type": "sensor",
+      "signal": "ld-brk",
+      "name": "Датчиков протечки",
+      "category": "diagnostic",
+      "text": true
+    },
+    "RSSI_SEN": {
+      "type": "sensor",
+      "signal": "rssi-sen",
+      "name": "Уровень сигнала датчика",
+      "category": "diagnostic"
     }
   },
   "sensor_rf": {
@@ -1268,20 +1230,13 @@
     "manufacturer": "Ujin",
     "model": "sensor_rf",
     "base": {
-      "switches": [],
       "binary_sensors": [
         "LEAK_INT"
       ],
       "sensors": [
-        "RSSI"
+        "RSSI",
+        "RSSI_SEN"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -1292,7 +1247,7 @@
       ]
     },
     "versions": {},
-    "photo": "/local/ujin/Aqua-Sense BLE.jpg"
+    "photo": "/local/ujin/sensor_rf.jpg"
   },
   "dinrelay_m4": {
     "device_name": "DIN-реле 2 канала",
@@ -1301,96 +1256,38 @@
     "base": {
       "switches": [
         "RELE1",
-        "RELE2",
-        "RELE1_INV",
-        "RELE2_INV",
-        "IN1_INV",
-        "IN2_INV"
+        "RELE2"
       ],
       "binary_sensors": [
         "IN1",
         "IN2"
       ],
-      "sensors": [
-        "RSSI",
-        "IN1T",
-        "IN2T"
-      ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "in1-mea",
-          "reason": "Порог срабатывания входа 1."
-        },
-        {
-          "signal": "in2-hyst",
-          "reason": "Гистерезис входа 2."
-        },
-        {
-          "signal": "in2adc",
-          "reason": "Значение АЦП (не в автоматизациях)."
-        }
-      ]
+      "covers": []
     },
     "versions": {
       "1.87": {
         "switches": [
           "LKW_FLAG",
-          "RELE1",
-          "RELE2",
           "RELE1_INV",
           "RELE2_INV",
           "IN1_INV",
           "IN2_INV"
         ],
-        "binary_sensors": [
-          "IN1",
-          "IN2"
-        ],
         "sensors": [
-          "RSSI"
+          "RSSI",
+          "IN1T",
+          "IN2T",
+          "IMP1"
         ],
-        "meters": [],
-        "numbers": [],
-        "lights": [],
-        "valves": [],
-        "climate": [],
-        "buttons": [],
-        "selects": [],
+        "buttons": [
+          "RESET"
+        ],
         "texts": [],
-        "covers": [],
-        "unclear": [
-          {
-            "signal": "kvh-t1",
-            "reason": "Назначение не подтверждено."
-          },
-          "TM_RELE1",
-          "TM_RELE2",
-          "IN1C",
-          "IN2C",
-          "IN1O",
-          "IN2O",
-          "INRT1",
-          "INRT2",
-          "IN2ADC",
-          "IN1_MEA",
-          "IN2_HYST",
-          "REBOOT_TIME",
-          "IMP1",
-          "LEN_IMP",
-          "EXT_MOD"
-        ]
+        "covers": []
       }
     },
-    "photo": "/local/ujin/connect din.png"
+    "photo": "/local/ujin/dinrelay_m4.png"
   },
   "ujin_zdm_m2": {
     "device_name": "Диммер Ujin Lume",
@@ -1416,10 +1313,9 @@
         "TERM",
         "HUM",
         "LUX",
-        "PUSH_TIME",
-        "PUSH_W2"
+        "PUSH_W2",
+        "PUSH_W1"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT"
       ],
@@ -1427,9 +1323,6 @@
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
       "selects": [
         "LEDSTAT_ON",
         "LEDSTAT_OFF",
@@ -1581,44 +1474,28 @@
     },
     "versions": {
       "2.0.1": {
-        "switches": [],
-        "binary_sensors": [],
-        "sensors": [],
-        "meters": [],
-        "numbers": [],
-        "lights": [],
-        "valves": [],
-        "climate": [],
-        "buttons": [],
-        "selects": [],
         "texts": [],
-        "covers": [],
-        "unclear": []
+        "covers": []
       },
       "2.8.2": {
         "switches": [
           "BPS",
-          "KID_BL"
+          "KID_BL",
+          "WET_CLEAN"
         ],
-        "binary_sensors": [],
         "sensors": [
           "NOISE_DB"
         ],
-        "meters": [],
-        "numbers": [],
-        "lights": [],
-        "valves": [],
-        "climate": [],
         "buttons": [
           "SHOW_YOU",
-          "Z_JOIN"
+          "Z_JOIN",
+          "RESET"
         ],
-        "selects": [],
         "texts": [],
-        "covers": [],
-        "unclear": []
+        "covers": []
       }
-    }
+    },
+    "photo": "/local/ujin/ujin-zdm-m2.jpg"
   },
   "ujin_zdm_m1": {
     "device_name": "Диммер Ujin Lume",
@@ -1647,7 +1524,6 @@
         "AIR_PRESSURE",
         "AIR_IAQ"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT"
       ],
@@ -1655,9 +1531,6 @@
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
       "selects": [
         "LEDSTAT_ON",
         "LEDSTAT_OFF",
@@ -1817,41 +1690,22 @@
     },
     "versions": {
       "2.0.1": {
-        "switches": [],
-        "binary_sensors": [],
-        "sensors": [],
-        "meters": [],
-        "numbers": [],
-        "lights": [],
-        "valves": [],
-        "climate": [],
-        "buttons": [],
-        "selects": [],
         "texts": [],
-        "covers": [],
-        "unclear": []
+        "covers": []
       },
       "2.8.2": {
         "switches": [
           "BPS",
           "KID_BL"
         ],
-        "binary_sensors": [],
         "sensors": [
           "NOISE_DB"
         ],
-        "meters": [],
-        "numbers": [],
-        "lights": [],
-        "valves": [],
-        "climate": [],
         "buttons": [
           "SHOW_YOU"
         ],
-        "selects": [],
         "texts": [],
-        "covers": [],
-        "unclear": []
+        "covers": []
       }
     }
   },
@@ -1871,18 +1725,15 @@
         "LEAK_INT"
       ],
       "sensors": [
-        "RSSI"
+        "RSSI",
+        "LD_BRK"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT_LED"
       ],
-      "lights": [],
       "valves": [
         "LEAK_VALVE"
       ],
-      "climate": [],
-      "buttons": [],
       "selects": [
         "RING_SENSE"
       ],
@@ -1980,7 +1831,7 @@
       ]
     },
     "versions": {},
-    "photo": "/local/ujin/Aqua Wi-Fi_1.jpg"
+    "photo": "/local/ujin/ujin-zld-m1.jpg"
   },
   "ujin_potato_trm_m1": {
     "device_name": "Термостат Ujin Heat",
@@ -1991,7 +1842,6 @@
         "KID_BL",
         "RELE_INV"
       ],
-      "binary_sensors": [],
       "sensors": [
         "TERM",
         "TERM_SEX",
@@ -1999,18 +1849,13 @@
         "RSSI",
         "TREG_ERR"
       ],
-      "meters": [],
       "numbers": [
         "BR_LCD",
         "HYST"
       ],
-      "lights": [],
-      "valves": [],
       "climate": [
         "THERMOSTAT"
       ],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2168,7 +2013,8 @@
         }
       ]
     },
-    "versions": {}
+    "versions": {},
+    "photo": "/local/ujin/ujin-potato-trm-m1.jpg"
   },
   "ujin_potato_ms_m1": {
     "device_name": "Мультисенсор Ujin",
@@ -2199,13 +2045,9 @@
         "BRD_TERM",
         "RSSI_ALT"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT"
       ],
-      "lights": [],
-      "valves": [],
-      "climate": [],
       "buttons": [
         "SHOW_YOU"
       ],
@@ -2292,7 +2134,6 @@
         "AIR_IAQ",
         "NOISE_DB_MIC"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT"
       ],
@@ -2300,8 +2141,6 @@
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "valves": [],
-      "climate": [],
       "buttons": [
         "SHOW_YOU"
       ],
@@ -2415,16 +2254,10 @@
         "RSSI_ALT",
         "BRD_TERM"
       ],
-      "meters": [],
-      "numbers": [],
       "lights": [
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2510,13 +2343,6 @@
         "CURRENT",
         "PWR_AC_IN"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2558,22 +2384,17 @@
       "sensors": [
         "RSSI_ALT"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT_LED"
       ],
-      "lights": [],
       "valves": [
         "LEAK_VALVE"
       ],
-      "climate": [],
-      "buttons": [],
       "selects": [
         "RING_SENSE_ALT"
       ],
       "texts": [],
-      "covers": [],
-      "unclear": []
+      "covers": []
     },
     "versions": {}
   },
@@ -2601,16 +2422,10 @@
         "CO2",
         "TVOC"
       ],
-      "meters": [],
       "numbers": [
         "LED_BRIGHT",
         "PIR_SEN"
       ],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2666,27 +2481,21 @@
       "switches": [
         "KID_BL"
       ],
-      "binary_sensors": [],
       "sensors": [
         "BLE_TYPE_ALT",
         "LQI",
         "TERM",
         "TREG_AIR"
       ],
-      "meters": [],
       "numbers": [
         "TMXS2",
         "TMN2",
         "COFF_TERM",
         "VLV_POS"
       ],
-      "lights": [],
-      "valves": [],
       "climate": [
         "THERMOSTAT_SIMPLE"
       ],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2726,16 +2535,10 @@
         "CO2_PPM",
         "PIR_TIME"
       ],
-      "meters": [],
-      "numbers": [],
       "lights": [
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -2961,16 +2764,8 @@
         "TREG_AIR_TARGET",
         "SYS_MODE"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
-      "covers": [],
-      "unclear": []
+      "covers": []
     },
     "versions": {}
   },
@@ -2979,24 +2774,17 @@
     "manufacturer": "Ujin",
     "model": "ujin-module-m1593",
     "base": {
-      "switches": [],
-      "binary_sensors": [],
+      "binary_sensors": [
+        "PUSH_TIME0"
+      ],
       "sensors": [
         "LQI",
         "BLE_TYPE",
         "BTN_C1",
-        "PUSH_TIME"
+        "PUSH_W0"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
-      "covers": [],
-      "unclear": []
+      "covers": []
     },
     "versions": {},
     "photo": "/local/ujin/m1593.png"
@@ -3006,7 +2794,6 @@
     "manufacturer": "Ujin",
     "model": "ujin-module-m1630",
     "base": {
-      "switches": [],
       "binary_sensors": [
         "PIR_NO_CLOUD"
       ],
@@ -3015,13 +2802,6 @@
         "BLE_TYPE",
         "BAT_LEVEL"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [
@@ -3038,24 +2818,14 @@
     "manufacturer": "Ujin",
     "model": "zgb_unknown",
     "base": {
-      "switches": [],
-      "binary_sensors": [],
       "sensors": [
         "BLE_TYPE",
         "Z_MFR",
         "Z_MODEL",
         "Z_IEEE"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
-      "covers": [],
-      "unclear": []
+      "covers": []
     },
     "versions": {}
   },
@@ -3067,17 +2837,9 @@
       "switches": [
         "RELE1"
       ],
-      "binary_sensors": [],
       "sensors": [
         "LQI"
       ],
-      "meters": [],
-      "numbers": [],
-      "lights": [],
-      "valves": [],
-      "climate": [],
-      "buttons": [],
-      "selects": [],
       "texts": [],
       "covers": [],
       "unclear": [

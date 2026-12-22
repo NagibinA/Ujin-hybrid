@@ -3,127 +3,127 @@
     "step": {
       "user": {
         "title": "Ujin hybrid",
-        "description": "Введите email для получения кода.\nОставьте поле пустым для работы только по локальной сети (без облака).",
+        "description": "Enter your email to receive a verification code.\nLeave the field empty to work over the local network only (no cloud).",
         "data": {
-          "email": "Email (необязательно)"
+          "email": "Email (optional)"
         }
       },
       "code": {
-        "title": "Код подтверждения",
-        "description": "Введите код из письма на {email}.",
+        "title": "Verification code",
+        "description": "Enter the code from the email sent to {email}.",
         "data": {
-          "code": "Код"
+          "code": "Code"
         }
       },
       "reconfigure": {
-        "title": "Настройка Ujin",
-        "description": "Введите email для подключения облака.\nОставьте поле пустым, чтобы работать только по локальной сети.",
+        "title": "Ujin setup",
+        "description": "Enter your email to connect the cloud.\nLeave the field empty to work over the local network only.",
         "data": {
-          "email": "Email (необязательно)"
+          "email": "Email (optional)"
         }
       },
       "reconfigure_code": {
-        "title": "Код подтверждения",
-        "description": "Введите код из письма на {email}.",
+        "title": "Verification code",
+        "description": "Enter the code from the email sent to {email}.",
         "data": {
-          "code": "Код"
+          "code": "Code"
         }
       },
       "reauth_confirm": {
-        "title": "Обновить доступ",
-        "description": "Введите код из письма на {email}.",
+        "title": "Refresh access",
+        "description": "Enter the code from the email sent to {email}.",
         "data": {
-          "code": "Код"
+          "code": "Code"
         }
       }
     },
     "error": {
-      "cannot_connect": "Ошибка подключения к Ujin API.",
-      "cannot_send_code": "Не удалось отправить код.",
-      "invalid_code": "Неверный код."
+      "cannot_connect": "Failed to connect to the Ujin API.",
+      "cannot_send_code": "Failed to send the code.",
+      "invalid_code": "Invalid code."
     },
     "abort": {
-      "already_configured": "Уже настроено."
+      "already_configured": "Already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Настройки Ujin",
-        "description": "Неизвестных модулей, ожидающих описания: {unknown_count}.",
+        "title": "Ujin settings",
+        "description": "Unknown modules awaiting description: {unknown_count}.",
         "menu_options": {
-          "restore_devices": "Восстановить скрытые устройства",
-          "update_names": "Обновить имена из облака",
-          "editor_panel": "Редактор манифеста"
+          "restore_devices": "Restore hidden devices",
+          "update_names": "Update names from cloud",
+          "editor_panel": "Manifest editor"
         }
       },
       "restore_devices": {
-        "title": "Восстановить устройства",
-        "description": "Отметьте устройства, которые хотите вернуть в Home Assistant.",
+        "title": "Restore devices",
+        "description": "Select the devices you want to bring back to Home Assistant.",
         "data": {
-          "devices_to_restore": "Устройства для возврата"
+          "devices_to_restore": "Devices to restore"
         }
       },
       "update_names": {
-        "title": "Обновить имена из облака",
-        "description": "Это действие заменит текущие имена устройств на те, что приходят из облака Ujin. Автоматически имена не обновляются.",
+        "title": "Update names from cloud",
+        "description": "This will replace the current device names with the ones coming from the Ujin cloud. Names are not updated automatically.",
         "data": {}
       },
       "editor_panel": {
-        "title": "Редактор манифеста",
-        "description": "Показывать редактор манифеста в боковой панели (сейчас: {current}).",
+        "title": "Manifest editor",
+        "description": "Show the manifest editor in the sidebar (currently: {current}).",
         "data": {
-          "show_editor_panel": "Показывать редактор в боковой панели"
+          "show_editor_panel": "Show the editor in the sidebar"
         }
       }
     }
   },
   "issues": {
     "unknown_module": {
-      "title": "Неизвестный модуль UJIN",
-      "description": "На контроллере {controller_model} (sn {controller}) обнаружен модуль sn {sn} с кодом m={m}, которого нет в базе устройств. Сущности для него не создаются. Накопленные данные по устройству сохраняются в config/ujin_inbox/ (файлы {sn}.json или unknown_{sn}.json, а для неизвестных модулей — unknown_module_{sn}.json). Полный сырой пакет доступен по кнопке «Скачать сырой пакет» (raw_{serial}.json в той же папке)."
+      "title": "Unknown UJIN module",
+      "description": "Device sn {sn} (model {model}) was discovered, and it is not in the device database. Controller: {controller_model} (sn {controller}), module code m={m}."
     }
   },
   "entity": {
     "sensor": {
       "meter_kvh_t1": {
-        "name": "Электроэнергия"
+        "name": "Energy"
       },
       "sensor_rssi": {
-        "name": "Уровень сигнала"
+        "name": "Signal strength"
       },
       "sensor_in2adc": {
-        "name": "Вход 2 (ADC)"
+        "name": "Input 2 (ADC)"
       },
       "diagnostics": {
-        "name": "Диагностика"
+        "name": "Diagnostics"
       },
       "term": {
-        "name": "Температура воздуха"
+        "name": "Air temperature"
       },
       "hum": {
-        "name": "Влажность"
+        "name": "Humidity"
       },
       "lux": {
-        "name": "Освещённость"
+        "name": "Illuminance"
       },
       "rssi": {
-        "name": "Уровень сигнала"
+        "name": "Signal strength"
       },
       "noise_db": {
-        "name": "Уровень шума"
+        "name": "Noise level"
       },
       "pir": {
-        "name": "Движение"
+        "name": "Motion"
       },
       "in1": {
-        "name": "Вход 1"
+        "name": "Input 1"
       },
       "in2": {
-        "name": "Вход 2"
+        "name": "Input 2"
       },
       "board_voltage": {
-        "name": "Напряжение платы"
+        "name": "Board voltage"
       },
       "co2": {
         "name": "eCO2"
@@ -132,184 +132,184 @@
         "name": "TVOC"
       },
       "air_pressure": {
-        "name": "Давление"
+        "name": "Pressure"
       },
       "air_iaq": {
-        "name": "Качество воздуха"
+        "name": "Air quality"
       },
       "sensor_term": {
-        "name": "Температура воздуха"
+        "name": "Air temperature"
       },
       "sensor_term_sex": {
-        "name": "Температура по"
+        "name": "Floor temperature"
       },
       "sensor_brd_term": {
-        "name": "Температура платы"
+        "name": "Board temperature"
       },
       "brd_term": {
-        "name": "Температура платы"
+        "name": "Board temperature"
       },
       "regulator_state": {
-        "name": "Состояние регулятора"
+        "name": "Regulator state"
       },
       "power": {
-        "name": "Мощность"
+        "name": "Power"
       },
       "current": {
-        "name": "Ток"
+        "name": "Current"
       },
       "pwr_ac_in": {
-        "name": "Входное напряжение"
+        "name": "Input voltage"
       },
       "ble_type": {
-        "name": "Тип BLE"
+        "name": "BLE type"
       },
       "lqi": {
-        "name": "Качество связи"
+        "name": "Link quality"
       }
     },
     "switch": {
       "rele1": {
-        "name": "Реле 1"
+        "name": "Relay 1"
       },
       "rele2": {
-        "name": "Реле 2"
+        "name": "Relay 2"
       },
       "rele1_inv": {
-        "name": "Инверсия реле 1"
+        "name": "Relay 1 inversion"
       },
       "rele2_inv": {
-        "name": "Инверсия реле 2"
+        "name": "Relay 2 inversion"
       },
       "in1_inv": {
-        "name": "Инверсия входа 1"
+        "name": "Input 1 inversion"
       },
       "in2_inv": {
-        "name": "Инверсия входа 2"
+        "name": "Input 2 inversion"
       },
       "power_loss_memory": {
-        "name": "Восстановление после отключения питания"
+        "name": "Power loss memory"
       },
       "dim_mode_a1": {
-        "name": "Режим диммирования, канал 1"
+        "name": "Dimming mode, channel 1"
       },
       "dim_mode_a2": {
-        "name": "Режим диммирования, канал 2"
+        "name": "Dimming mode, channel 2"
       },
       "term_en": {
-        "name": "Термодатчик"
+        "name": "Temperature sensor"
       },
       "pir_en": {
-        "name": "Датчик движения"
+        "name": "Motion sensor"
       },
       "lux_en": {
-        "name": "Датчик освещенности"
+        "name": "Illuminance sensor"
       },
       "capt_ir_raw": {
-        "name": "Захват ИК-пульта"
+        "name": "IR remote capture"
       },
       "qua_en": {
-        "name": "Качество воздуха"
+        "name": "Air quality"
       },
       "en_bz": {
-        "name": "Зуммер"
+        "name": "Buzzer"
       },
       "child_lock": {
-        "name": "Блокировка от детей"
+        "name": "Child lock"
       },
       "one_button_mode": {
-        "name": "Одноклавишный выключатель"
+        "name": "Single-button mode"
       },
       "zigbee_join": {
-        "name": "Присоединение Zigbee"
+        "name": "Zigbee join"
       },
       "wet_clean": {
-        "name": "Влажная уборка"
+        "name": "Wet cleaning"
       },
       "startup_sound": {
-        "name": "Звуковой сигнал при старте"
+        "name": "Startup sound"
       },
       "leak_buzzer": {
-        "name": "Зуммер тревоги"
+        "name": "Leak alarm buzzer"
       },
       "valve_inversion": {
-        "name": "Инверсия клапана"
+        "name": "Valve inversion"
       },
       "floor_enabled": {
-        "name": "Датчик температуры пола"
+        "name": "Floor temperature sensor"
       },
       "rele_inv": {
-        "name": "Инверсия реле"
+        "name": "Relay inversion"
       },
       "mic_enabled": {
-        "name": "Микрофон"
+        "name": "Microphone"
       },
       "led_adaptive": {
-        "name": "Адаптивная подсветка"
+        "name": "Adaptive lighting"
       },
       "en_arm": {
-        "name": "Постановка на охрану"
+        "name": "Arming"
       }
     },
     "binary_sensor": {
       "in1": {
-        "name": "Вход 1"
+        "name": "Input 1"
       },
       "in2": {
-        "name": "Вход 2"
+        "name": "Input 2"
       },
       "pir": {
-        "name": "Движение"
+        "name": "Motion"
       },
       "push_t1": {
-        "name": "Нажатие кнопки 1"
+        "name": "Button 1 press"
       },
       "push_t2": {
-        "name": "Нажатие кнопки 2"
+        "name": "Button 2 press"
       },
       "leak_alarm": {
-        "name": "Тревога протечки"
+        "name": "Leak alarm"
       },
       "leak_int": {
-        "name": "Датчик протечки"
+        "name": "Leak sensor"
       }
     },
     "light": {
       "lamp_a1": {
-        "name": "Канал освещения 1"
+        "name": "Light channel 1"
       },
       "lamp_a2": {
-        "name": "Канал освещения 2"
+        "name": "Light channel 2"
       }
     },
     "button": {
       "show_you": {
-        "name": "Подать сигнал"
+        "name": "Send signal"
       }
     },
     "select": {
       "ledstat_on": {
-        "name": "Цвет индикации (вкл)"
+        "name": "Indicator color (on)"
       },
       "ledstat_off": {
-        "name": "Цвет индикации (выкл)"
+        "name": "Indicator color (off)"
       },
       "switch_type_1": {
-        "name": "Тип выключателя, канал 1"
+        "name": "Switch type, channel 1"
       },
       "switch_type_2": {
-        "name": "Тип выключателя, канал 2"
+        "name": "Switch type, channel 2"
       },
       "ring_sense": {
-        "name": "Чувствительность кнопок"
+        "name": "Button sensitivity"
       },
       "pir_sensitivity": {
-        "name": "Чувствительность PIR"
+        "name": "PIR sensitivity"
       }
     },
     "valve": {
       "leak_valve": {
-        "name": "Кран воды"
+        "name": "Water valve"
       }
     }
   }

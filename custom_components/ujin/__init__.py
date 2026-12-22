@@ -1,3 +1,4 @@
+# __init__.py
 """The Ujin Smart Home integration: local UDP + cloud, merged."""
 from __future__ import annotations
 
@@ -38,15 +39,17 @@ from .const import (
 )
 from .debug_log import setup_file_logging
 from .hub import UjinHub
+from . import manifest_entities
 from .manifest_entities import (
     async_get_manifest,
     manifest_device_name,
+    strip_empty_sections,
 )
 from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.8.0-editor (2026-12-17)"
+INTEGRATION_BUILD = "4.10.0-editor (2026-12-22)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
@@ -97,6 +100,8 @@ class UjinManifestView(HomeAssistantView):
                 status=400,
             )
 
+        strip_empty_sections(data)
+
         old_text = None
         if _MANIFEST_PATH.exists():
             try:
@@ -121,10 +126,155 @@ class UjinManifestView(HomeAssistantView):
             await hass.async_add_executor_job(
                 _MANIFEST_PATH.write_text, new_text, "utf-8"
             )
+            manifest_entities._manifest = None
+            manifest_entities._manifest_mtime = None
             _LOGGER.info("UJIN: manifest saved via editor")
             return web.json_response({"ok": True})
         except Exception as err:  # noqa: BLE001
             _LOGGER.error("UJIN: failed to save manifest: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+# ---------- HTTP API для резервных копий базы устройств ----------
+
+_MANIFEST_BACKUP_LIMIT = 20
+
+
+class UjinManifestBackupView(HomeAssistantView):
+    """POST /api/ujin/manifest_backup — резервная копия базы устройств в backups/."""
+
+    url = "/api/ujin/manifest_backup"
+    name = "api:ujin:manifest_backup"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        try:
+            data = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid json"}, status=400)
+
+        name = str(data.get("name") or "")
+        content = data.get("content")
+        if not name or not name.endswith(".json") or "/" in name or "\\" in name or ".." in name:
+            return web.json_response({"error": "invalid backup name"}, status=400)
+        if not isinstance(content, dict):
+            return web.json_response({"error": "content must be an object"}, status=400)
+
+        backup_dir = _MANIFEST_PATH.parent / "backups"
+
+        def _write() -> list[str]:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            (backup_dir / name).write_text(
+                json.dumps(content, indent=2, ensure_ascii=False), "utf-8"
+            )
+            files = sorted(
+                p.name for p in backup_dir.iterdir()
+                if p.is_file()
+                and p.name.startswith("ujin_device_manifest_backup_")
+                and p.name.endswith(".json")
+            )
+            removed: list[str] = []
+            excess = len(files) - _MANIFEST_BACKUP_LIMIT
+            if excess > 0:
+                for stale in files[:excess]:
+                    try:
+                        (backup_dir / stale).unlink()
+                        removed.append(stale)
+                    except OSError:
+                        pass
+            return removed
+
+        try:
+            removed = await hass.async_add_executor_job(_write)
+            _LOGGER.info(
+                "UJIN: manifest backup saved: %s (removed %d old)", name, len(removed)
+            )
+            return web.json_response({
+                "ok": True,
+                "file": f"backups/{name}",
+                "removed": removed,
+            })
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to save manifest backup: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+
+class UjinManifestBackupsView(HomeAssistantView):
+    """GET/DELETE /api/ujin/manifest_backups — список, чтение и удаление копий."""
+
+    url = "/api/ujin/manifest_backups"
+    name = "api:ujin:manifest_backups"
+    requires_auth = True
+
+    def _backup_dir(self) -> Path:
+        return _MANIFEST_PATH.parent / "backups"
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        backup_dir = self._backup_dir()
+        name = (request.query.get("name") or "").strip()
+
+        if name:
+            safe = _SAFE_NAME_RE.sub("_", name)
+            if not safe.endswith(".json") or not safe.startswith("ujin_device_manifest_backup_"):
+                return web.json_response({"error": "invalid backup name"}, status=400)
+            path = backup_dir / safe
+            if not path.is_file():
+                return web.json_response({"error": "not found"}, status=404)
+            try:
+                content = await hass.async_add_executor_job(path.read_text, "utf-8")
+                return web.json_response({"name": safe, "content": json.loads(content)})
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("UJIN: failed to read backup %s: %s", safe, err)
+                return web.json_response({"error": str(err)}, status=500)
+
+        def _list() -> list[dict[str, Any]]:
+            if not backup_dir.is_dir():
+                return []
+            out = []
+            for p in sorted(backup_dir.iterdir(), reverse=True):
+                if p.is_file() and p.name.endswith(".json"):
+                    st = p.stat()
+                    out.append({
+                        "name": p.name,
+                        "size": st.st_size,
+                        "mtime": st.st_mtime,
+                    })
+            return out
+
+        try:
+            files = await hass.async_add_executor_job(_list)
+            return web.json_response({"files": files})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to list manifest backups: %s", err)
+            return web.json_response({"error": str(err)}, status=500)
+
+    async def delete(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        raw_name = (request.query.get("name") or "").strip()
+        if not raw_name:
+            return web.json_response({"error": "name required"}, status=400)
+        safe = _SAFE_NAME_RE.sub("_", raw_name)
+        if not safe.endswith(".json") or not safe.startswith("ujin_device_manifest_backup_"):
+            return web.json_response({"error": "invalid backup name"}, status=400)
+
+        path = self._backup_dir() / safe
+
+        def _delete() -> bool:
+            if path.is_file():
+                path.unlink()
+                return True
+            return False
+
+        try:
+            removed = await hass.async_add_executor_job(_delete)
+            if not removed:
+                return web.json_response({"error": "not found"}, status=404)
+            _LOGGER.info("UJIN: manifest backup deleted: %s", safe)
+            return web.json_response({"ok": True, "name": safe})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to delete manifest backup: %s", err)
             return web.json_response({"error": str(err)}, status=500)
 
 
@@ -136,18 +286,43 @@ async def _async_register_manifest_view(hass: HomeAssistant) -> None:
     _LOGGER.info("UJIN: manifest API registered at /api/ujin/manifest")
 
 
+async def _async_register_manifest_backup_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_manifest_backup_view_registered"):
+        return
+    hass.http.register_view(UjinManifestBackupView())
+    hass.data["ujin_manifest_backup_view_registered"] = True
+    _LOGGER.info("UJIN: manifest backup API registered at /api/ujin/manifest_backup")
+
+
+async def _async_register_manifest_backups_view(hass: HomeAssistant) -> None:
+    if hass.data.get("ujin_manifest_backups_view_registered"):
+        return
+    hass.http.register_view(UjinManifestBackupsView())
+    hass.data["ujin_manifest_backups_view_registered"] = True
+    _LOGGER.info("UJIN: manifest backups API registered at /api/ujin/manifest_backups")
+
+
 # ---------- HTTP API для переводов ----------
 
 class UjinTranslationsView(HomeAssistantView):
-    """GET/POST /api/ujin/translations — чтение и запись переводов."""
+    """GET/POST /api/ujin/translations — чтение и запись переводов.
+
+    Язык задаётся параметром ?lang=ru|en (по умолчанию ru).
+    ru → translations/ru.json, en → strings.json (эталон).
+    """
 
     url = "/api/ujin/translations"
     name = "api:ujin:translations"
     requires_auth = True
 
+    @staticmethod
+    def _path_for(lang: str) -> Path:
+        return _STRINGS_JSON if lang == "en" else _TRANSLATIONS_RU
+
     async def get(self, request: web.Request) -> web.Response:
         hass = request.app["hass"]
-        path = _TRANSLATIONS_RU if _TRANSLATIONS_RU.exists() else _STRINGS_JSON
+        lang = (request.query.get("lang") or "ru").lower()
+        path = self._path_for(lang)
         if not path.exists():
             return web.json_response({}, status=404)
         try:
@@ -166,20 +341,19 @@ class UjinTranslationsView(HomeAssistantView):
         if not isinstance(data, dict):
             return web.json_response({"error": "translations must be an object"}, status=400)
 
-        for path in (_TRANSLATIONS_RU, _STRINGS_JSON):
-            if not path.exists():
-                continue
-            try:
-                old_text = await hass.async_add_executor_job(path.read_text, "utf-8")
-                old_data = json.loads(old_text) if old_text.strip() else {}
-                _deep_update(old_data, data)
-                new_text = json.dumps(old_data, indent=2, ensure_ascii=False)
-                await hass.async_add_executor_job(path.write_text, new_text, "utf-8")
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.error("UJIN: failed to write %s: %s", path.name, err)
-                return web.json_response({"error": str(err)}, status=500)
+        lang = (request.query.get("lang") or "ru").lower()
+        path = self._path_for(lang)
+        try:
+            old_text = await hass.async_add_executor_job(path.read_text, "utf-8")
+            old_data = json.loads(old_text) if old_text.strip() else {}
+            _deep_update(old_data, data)
+            new_text = json.dumps(old_data, indent=2, ensure_ascii=False)
+            await hass.async_add_executor_job(path.write_text, new_text, "utf-8")
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("UJIN: failed to write %s: %s", path.name, err)
+            return web.json_response({"error": str(err)}, status=500)
 
-        _LOGGER.info("UJIN: translations saved via editor")
+        _LOGGER.info("UJIN: translations saved via editor (%s)", path.name)
         return web.json_response({"ok": True})
 
 
@@ -642,6 +816,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.info("Ujin integration build %s starting", INTEGRATION_BUILD)
 
     await _async_register_manifest_view(hass)
+    await _async_register_manifest_backup_view(hass)
+    await _async_register_manifest_backups_view(hass)
     await _async_register_translations_view(hass)
     await _async_register_signal_hints_view(hass)
     await _async_register_type_fields_view(hass)

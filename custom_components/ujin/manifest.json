@@ -9,5 +9,5 @@
   "issue_tracker": "https://github.com/NagibinA/Ujin-hybrid/issues",
   "requirements": [],
   "dependencies": ["http", "frontend", "panel_custom"],
-  "version": "4.9.1"
+  "version": "4.10.0"
 }

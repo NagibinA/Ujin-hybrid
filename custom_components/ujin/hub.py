@@ -11,16 +11,12 @@ import socket
 import time
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
-from homeassistant.helpers.issue_registry import (
-    IssueSeverity,
-    async_create_issue,
-    async_delete_issue,
-)
 from homeassistant.helpers.storage import Store
 
 from .const import (
@@ -43,7 +39,7 @@ from .const import (
     VALVE_KEYS,
 )
 from .ir_decoder import decode_irraw
-from .manifest_entities import get_module_model
+from .manifest_entities import get_module_model, is_known_model
 from .protocol import (
     ParsedPacket,
     build_management_command,
@@ -277,7 +273,6 @@ class UjinHub:
         unique_id = int(time.time_ns() // 1_000_000 % 100_000_000)
         payload = build_management_command(serial, device.token, unique_id, changes)
 
-        # Оптимистично применяем изменения сразу, чтобы HA не ждал ответа устройства.
         device.signals.update(changes)
         device.local_keys.update(changes.keys())
         self._persist_device()
@@ -322,6 +317,14 @@ class UjinHub:
             device.ip_address = addr[0]
             if packet.model and packet.model != "UJIN device":
                 device.model = packet.model
+
+        # Уведомление о неизвестном родительском устройстве
+        if is_known_model(device.model):
+            persistent_notification.dismiss(
+                self.hass, notification_id=f"ujin_unknown_device_{serial}"
+            )
+        else:
+            self._notify_unknown_device(device)
 
         device.last_raw_packet = packet.raw
 
@@ -659,28 +662,32 @@ class UjinHub:
     def _notify_unknown_module(
         self, controller: UjinDevice, sn: int, m: int | None
     ) -> None:
-        async_create_issue(
+        persistent_notification.create(
             self.hass,
-            DOMAIN,
-            f"unknown_module_{controller.serial}_{sn}",
-            is_fixable=False,
-            is_persistent=True,
-            severity=IssueSeverity.WARNING,
-            translation_key="unknown_module",
-            translation_placeholders={
-                "controller": str(controller.serial),
-                "controller_model": controller.model,
-                "sn": str(sn),
-                "m": str(m if m is not None else "?"),
-            },
+            message=(
+                f"Обнаружено устройство sn {sn} (модель {controller.model}), "
+                f"которого нет в базе устройств. Контроллер: {controller.model} "
+                f"(sn {controller.serial}), код модуля m={m if m is not None else '—'}."
+            ),
+            title="Неизвестный модуль UJIN",
+            notification_id=f"ujin_unknown_module_{controller.serial}_{sn}",
+        )
+
+    def _notify_unknown_device(self, device: UjinDevice) -> None:
+        persistent_notification.create(
+            self.hass,
+            message=(
+                f"Обнаружено устройство sn {device.serial} (модель {device.model}), "
+                f"которого нет в базе устройств. Контроллер: — (sn —), код модуля m=—."
+            ),
+            title="Неизвестный модуль UJIN",
+            notification_id=f"ujin_unknown_device_{device.serial}",
         )
 
     def _resolve_unknown_module(self, controller: UjinDevice, sn: int) -> None:
-        if sn not in controller.unknown_modules:
-            return
-        controller.unknown_modules.pop(sn)
-        async_delete_issue(
-            self.hass, DOMAIN, f"unknown_module_{controller.serial}_{sn}"
+        controller.unknown_modules.pop(sn, None)
+        persistent_notification.dismiss(
+            self.hass, notification_id=f"ujin_unknown_module_{controller.serial}_{sn}"
         )
 
     def save_raw_packet(self, serial: int) -> str | None:
