@@ -136,6 +136,14 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
         : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`)
     : `<span class="hint" style="margin-left:8px;color:#5c6b7a;">ключ перевода не задан</span>`;
 
+  // сенсору нельзя категорию config — исключаем её из списка
+  const catOptions = (type === "sensor") ? CATEGORIES.filter(c => c !== "config") : CATEGORIES;
+  const catResetBtn = (type === "sensor" && (item.category || "") === "config")
+    ? `<button class="small danger" style="margin-left:6px;"
+        onclick="${upd},'category','main'); this.getRootNode().host.renderAll()">
+        конфиг у сенсора — сбросить в main</button>`
+    : "";
+
   let html = note + `
     <div class="field"><label title="signal">Сигнал</label>
       <input type="text" value="${esc(item.signal || "")}" placeholder="например, term"
@@ -151,7 +159,7 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
       <input type="text" value="${esc(nameKey)}" onchange="${upd},'name_key',this.value)">
       ${translationHtml}
     </div>
-    <div class="field"><label title="category">Категория</label>${renderSelect(CATEGORIES, item.category, `${upd},'category',this.value)`)}</div>
+    <div class="field"><label title="category">Категория</label>${renderSelect(catOptions, item.category, `${upd},'category',this.value)`)}${catResetBtn}</div>
     <div class="field"><label title="icon">Иконка</label>
       <div style="flex:1;min-width:0;">
         <ha-icon-picker

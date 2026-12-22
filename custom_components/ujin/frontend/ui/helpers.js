@@ -21,9 +21,10 @@ export function renderSelect(list, current, onchangeExpr) {
   return `<select onchange="${onchangeExpr}">${opts.join("")}</select>`;
 }
 
-export function getTranslation(host, domain, nameKey) {
-  if (!nameKey || !host.translations || !host.translations.entity) return "";
-  const node = host.translations.entity[domain];
+export function getTranslation(host, domain, nameKey, lang = "ru") {
+  const source = lang === "en" ? host.translationsEn : host.translations;
+  if (!nameKey || !source || !source.entity) return "";
+  const node = source.entity[domain];
   if (node && node[nameKey] && node[nameKey].name) return node[nameKey].name;
   return "";
 }
@@ -121,7 +122,6 @@ export function sanitizeKey(value, upper = false) {
   return upper ? s.toUpperCase() : s.toLowerCase();
 }
 
-// Объединение: поля по типу + фактически присутствующие ключи в объекте (кроме служебных).
 export function mergedFields(baseFields, item) {
   const out = new Set(Array.isArray(baseFields) ? baseFields : []);
   if (item && typeof item === "object") {

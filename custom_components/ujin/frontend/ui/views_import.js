@@ -80,6 +80,7 @@ export const importViews = {
         </div>
         <div class="hint" style="margin-bottom:8px;">
           Файлы из <code>config/ujin_inbox/</code>. «Импортировать» — разобрать и показать предпросмотр.
+          Сохранение и восстановление базы устройств — на вкладке «Резервные копии».
         </div>
         <div id="inbox-list" class="list-scroll">
           <div class="hint">Загрузка списка...</div>
@@ -94,6 +95,9 @@ export const importViews = {
       const content = res && res.content;
       this._importParsed = parseInboxFile(fileName, content, this.manifest);
       this._importTargetDevice = this._guessImportTargetDevice(this._importParsed);
+      // сброс черновиков имени/модели нового устройства при открытии нового файла
+      this._importNewDevName = undefined;
+      this._importNewModel = undefined;
       this.currentView = "import-preview";
       this.renderContent();
     } catch (e) {
@@ -129,6 +133,48 @@ export const importViews = {
     this.renderContent();
   },
 
+  // ---------- Черновик нового устройства ----------
+
+  _importSetNewDevName(value) {
+    this._importNewDevName = value;
+  },
+
+  _importSetNewModel(value) {
+    this._importNewModel = value;
+  },
+
+  // Имя/модель нового устройства. Для дочернего (m) модель выводится из кода модуля.
+  _newDeviceDraft(p) {
+    const defModel = p.model
+      || (p.m ? `ujin-module-m${p.m}` : (p.modelKey || normalizeKey(p.serial || "") || "ujin_device"));
+    const defName = p.model
+      || (p.m ? `Дочерний модуль m${p.m}` : (p.modelKey || p.serial || "Новое устройство"));
+    return {
+      name: this._importNewDevName !== undefined ? this._importNewDevName : defName,
+      model: this._importNewModel !== undefined ? this._importNewModel : defModel,
+    };
+  },
+
+  // Регистрация кода модуля с подтверждением при перепривязке
+  _importRegisterModule(p, finalDevKey) {
+    if (!p.m || !this.manifest._modules) return;
+    const prev = this.manifest._modules[p.m];
+    if (prev && prev !== finalDevKey) {
+      const ok = confirm(`Код m=${p.m} уже привязан к устройству "${prev}".\nПерепривязать к "${finalDevKey}"?`);
+      if (!ok) return;
+    }
+    this.manifest._modules[p.m] = finalDevKey;
+  },
+
+  // Поиск существующего шаблона по сигналу — против дублей
+  _findTemplateBySignal(signal) {
+    if (!this.manifest || !this.manifest._templates) return null;
+    for (const [k, t] of Object.entries(this.manifest._templates)) {
+      if (t && t.signal === signal) return k;
+    }
+    return null;
+  },
+
   _importDelete(fileName) {
     if (!confirm(`Удалить файл "${fileName}" из инбокса?`)) return;
     this._hass.callApi("DELETE", `ujin/inbox?name=${encodeURIComponent(fileName)}`)
@@ -162,6 +208,8 @@ export const importViews = {
     };
     input.click();
   },
+
+  // ---------- Состояние предпросмотра ----------
 
   _importStatus(p) {
     const targetDev = this._importTargetDevice || "__new__";
@@ -199,6 +247,30 @@ export const importViews = {
     a._description = value;
   },
 
+  _importSetKnownBase(idx, field, value) {
+    const a = this._importParsed && this._importParsed.actions ? this._importParsed.actions[idx] : null;
+    if (!a) return;
+    a[`_base_${field}`] = value;
+  },
+
+  async _importAddKnownToBase(idx) {
+    const a = this._importParsed && this._importParsed.actions ? this._importParsed.actions[idx] : null;
+    if (!a || !a.signal || SIGNAL_HINTS[a.signal]) return;
+    const entry = {
+      type: a._base_type || "sensor",
+      device_class: a._base_device_class || "",
+      unit: a._base_unit || "",
+      state_class: a._base_state_class || "",
+      category: a._base_category || "main",
+      name: a._base_name || a.signal,
+      description: a._base_description || "",
+    };
+    SIGNAL_HINTS[a.signal] = entry;
+    await this._importSaveSignalHints({ [a.signal]: entry });
+    this._setStatus("✓", "ok");
+    this.renderContent();
+  },
+
   _importSetUnknownDraft(idx, field, value) {
     if (!this._importParsed || !this._importParsed.unknownKeys) return;
     const u = this._importParsed.unknownKeys[idx];
@@ -208,6 +280,34 @@ export const importViews = {
     else if (field === "description") u._pendingDescription = value;
     else if (field === "type") u._pendingType = value;
   },
+
+  _importSetUnknownBase(idx, field, value) {
+    if (!this._importParsed || !this._importParsed.unknownKeys) return;
+    const u = this._importParsed.unknownKeys[idx];
+    if (!u) return;
+    u[`_base_${field}`] = value;
+  },
+
+  async _importAddUnknownToBase(idx) {
+    if (!this._importParsed || !this._importParsed.unknownKeys) return;
+    const u = this._importParsed.unknownKeys[idx];
+    if (!u || !u.signal || SIGNAL_HINTS[u.signal]) return;
+    const entry = {
+      type: u._base_type || u._pendingType || u._type || "sensor",
+      device_class: u._base_device_class || "",
+      unit: u._base_unit || "",
+      state_class: u._base_state_class || "",
+      category: u._base_category || "main",
+      name: u._base_name || u.signal,
+      description: u._base_description || u._pendingDescription || "",
+    };
+    SIGNAL_HINTS[u.signal] = entry;
+    await this._importSaveSignalHints({ [u.signal]: entry });
+    this._setStatus("✓", "ok");
+    this.renderContent();
+  },
+
+  // ---------- Работа с базой устройств ----------
 
   _ensureDeviceForKey(finalDevKey, modelName) {
     if (!this.manifest[finalDevKey]) {
@@ -271,30 +371,39 @@ export const importViews = {
     }
 
     const targetDev = this._importTargetDevice || "__new__";
-    const modelName = p.model || p.modelKey || "ujin_device";
+    const draft = this._newDeviceDraft(p);
     const deviceExists = targetDev !== "__new__" && !!this.manifest[targetDev];
-    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(modelName) || "ujin_device");
+    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(draft.model) || "ujin_device");
 
-    const dev = this._ensureDeviceForKey(finalDevKey, modelName);
-    if (p.m) this.manifest._modules[p.m] = finalDevKey;
+    const dev = this._ensureDeviceForKey(finalDevKey, draft.name);
+    if (!deviceExists) dev.model = draft.model;
+    this._importRegisterModule(p, finalDevKey);
 
     const container = this._getContainer(dev, version, p.ver);
     if (!container[section]) container[section] = [];
 
-    const baseKey = normalizeKey(u.signal).toUpperCase();
-    const tplKey = uniqueTemplateKey(this.manifest, baseKey, u.signal);
-
-    if (tplKey && !this.manifest._templates[tplKey]) {
-      const tpl = { type, signal: u.signal };
-      if (hint.name) tpl.name = hint.name;
-      if (hint.device_class) tpl.device_class = hint.device_class;
-      if (hint.unit) tpl.unit = hint.unit;
-      if (hint.state_class) tpl.state_class = hint.state_class;
-      if (hint.category) tpl.category = hint.category;
-      this.manifest._templates[tplKey] = tpl;
+    // Шаблон с этим сигналом уже есть — используем его, не создаём дубль
+    let tplKey = this._findTemplateBySignal(u.signal);
+    if (!tplKey) {
+      const baseKey = normalizeKey(u.signal).toUpperCase();
+      tplKey = uniqueTemplateKey(this.manifest, baseKey, u.signal);
+      if (tplKey && !this.manifest._templates[tplKey]) {
+        const tpl = { type, signal: u.signal };
+        if (hint.name) tpl.name = hint.name;
+        if (hint.device_class) tpl.device_class = hint.device_class;
+        if (hint.unit) tpl.unit = hint.unit;
+        if (hint.state_class) tpl.state_class = hint.state_class;
+        if (hint.category) tpl.category = hint.category;
+        this.manifest._templates[tplKey] = tpl;
+      }
     }
 
-    if (tplKey && !container[section].includes(tplKey)) {
+    // Защита от повторного добавления того же сигнала в секцию
+    const alreadyHas = (container[section] || []).some(ref =>
+      (typeof ref === "string" && this.manifest._templates[ref] && this.manifest._templates[ref].signal === u.signal) ||
+      (ref && ref.signal === u.signal));
+
+    if (tplKey && !alreadyHas && !container[section].includes(tplKey)) {
       container[section].push(tplKey);
     }
 
@@ -327,7 +436,7 @@ export const importViews = {
       if (hintsAdded) await this._importSaveSignalHints(hintsAdded);
       this._setStatus("✓", "ok");
     } catch (e) {
-      console.warn("Не удалось сохранить манифест после переноса:", e);
+      console.warn("Не удалось сохранить базу устройств после переноса:", e);
       this._setStatus("✕", "err");
     }
 
@@ -368,6 +477,24 @@ export const importViews = {
     const devForVersions = st.deviceExists ? this.manifest[targetDev] : null;
     const versions = devForVersions ? ["base", ...Object.keys(devForVersions.versions || {})] : ["base"];
 
+    // Черновик имени/модели нового устройства + статус привязки модуля
+    const draft = st.needCreateDevice ? this._newDeviceDraft(p) : null;
+    const moduleConflict = p.m && this.manifest?._modules && this.manifest._modules[p.m]
+      && this.manifest._modules[p.m] !== targetDev;
+
+    const newDevForm = draft ? `
+      <div class="row"><label>device_name</label>
+        <input type="text" value="${esc(draft.name)}" placeholder="имя устройства"
+          onchange="this.getRootNode().host._importSetNewDevName(this.value)">
+      </div>
+      <div class="row"><label>model</label>
+        <input type="text" value="${esc(draft.model)}" placeholder="модель"
+          onchange="this.getRootNode().host._importSetNewModel(this.value)">
+      </div>
+      ${p.m ? `<div class="hint">Дочернее устройство: модель подставлена из кода модуля (${esc(p.m)}),
+        код будет зарегистрирован в _modules${moduleConflict ? ` — сейчас он привязан к «${esc(this.manifest._modules[p.m])}», при сохранении будет подтверждение` : ""}.</div>` : ""}
+    ` : "";
+
     const actionRows = (p.actions || []).map((a, idx) => {
       let label = "известный";
       if (a.kind === "create_template") {
@@ -387,6 +514,18 @@ export const importViews = {
           style="flex:1; min-width:180px;">
       ` : "";
 
+      const needBase = a.kind === "known" && !SIGNAL_HINTS[a.signal];
+      const baseFill = needBase ? `
+        <div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; padding:6px; background:#fff8e1; border-radius:6px;">
+          <span class="badge unclear">нет в базе ключей</span>
+          ${renderSelect(TYPES, a._base_type || "sensor", `this.getRootNode().host._importSetKnownBase(${idx},'type',this.value)`)}
+          <input type="text" value="${esc(a._base_name || "")}" placeholder="название"
+            onchange="this.getRootNode().host._importSetKnownBase(${idx},'name',this.value)" style="width:140px;">
+          <input type="text" value="${esc(a._base_description || "")}" placeholder="описание"
+            onchange="this.getRootNode().host._importSetKnownBase(${idx},'description',this.value)" style="flex:1; min-width:160px;">
+          <button class="small primary" onclick="this.getRootNode().host._importAddKnownToBase(${idx})">в базу ключей</button>
+        </div>` : "";
+
       return `
         <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
           <span class="kv-key">${esc(a.signal)}</span>
@@ -395,6 +534,7 @@ export const importViews = {
           <span class="hint">→ секция: ${esc(defaultSection)}</span>
           <span class="hint">версия:</span>${verSel}
           ${descInput}
+          ${baseFill}
         </div>
       `;
     }).join("") || `<div class="hint">нет</div>`;
@@ -437,6 +577,14 @@ export const importViews = {
         : "не обработан";
       const statusClass = moved ? "badge usage" : "badge unclear";
 
+      const needBase = !SIGNAL_HINTS[u.signal];
+      const baseFill = needBase ? `
+        <span class="badge unclear">нет в базе ключей</span>
+        <input type="text" value="${esc(u._base_name || "")}" placeholder="название"
+          onchange="this.getRootNode().host._importSetUnknownBase(${idx}, 'name', this.value)" style="width:140px;">
+        <button class="small primary" onclick="this.getRootNode().host._importAddUnknownToBase(${idx})">в базу ключей</button>
+      ` : "";
+
       return `
         <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
           <span class="kv-key">${esc(u.signal)}</span>
@@ -446,6 +594,7 @@ export const importViews = {
           <span class="hint">секция:</span>${secSel}
           <span class="hint">версия:</span>${verSel}
           ${descInput}
+          ${baseFill}
           <button class="small primary" onclick="this.getRootNode().host._importMoveUnknown(${idx})">перенести</button>
           ${moved ? `<button class="small" onclick="this.getRootNode().host._importOpenMovedDevice(${idx})">открыть устройство</button>` : ""}
         </div>
@@ -480,6 +629,7 @@ export const importViews = {
           <div class="row"><label>ключ из файла</label><span>${esc(p.modelKey || "—")}</span></div>
           <div class="row"><label>состояние</label><span>${deviceStatus}</span></div>
           ${deviceSelHtml}
+          ${newDevForm}
           <div class="row"><label>m (код)</label><span>${esc(p.m || "—")}</span></div>
           <div class="row"><label>controller</label><span>${esc(p.controller || "—")}</span></div>
           <div class="row"><label>controller_model</label><span>${esc(p.controllerModel || "—")}</span></div>
@@ -495,7 +645,7 @@ export const importViews = {
         <div class="meta-block">
           <div class="meta-title">Неописанные сигналы: ${(p.unknownKeys || []).length}</div>
           <div class="hint" style="margin-bottom:4px;">
-            Для каждого сигнала выберите тип/секцию/версию и нажмите «перенести» — он сразу добавится в устройство и манифест сохранится.
+            Для каждого сигнала выберите тип/секцию/версию и нажмите «перенести» — он сразу добавится в устройство и база сохранится.
             Не нажатые сигналы при «Применить» не добавляются.
           </div>
           ${unknownRows}
@@ -503,6 +653,8 @@ export const importViews = {
       </div>
     `;
   },
+
+  // ---------- Применение импорта ----------
 
   _collectNewHintsFromActions(p) {
     const added = {};
@@ -544,9 +696,9 @@ export const importViews = {
     if (!this.manifest._modules) this.manifest._modules = {};
 
     const targetDev = this._importTargetDevice || "__new__";
-    const modelName = p.model || p.modelKey || "ujin_device";
+    const draft = this._newDeviceDraft(p);
     const deviceExists = targetDev !== "__new__" && !!this.manifest[targetDev];
-    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(modelName) || "ujin_device");
+    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(draft.model) || "ujin_device");
 
     for (const a of p.actions) {
       if (a.kind !== "create_template") continue;
@@ -562,11 +714,10 @@ export const importViews = {
       }
     }
 
-    if (p.m && finalDevKey) {
-      this.manifest._modules[p.m] = finalDevKey;
-    }
+    if (p.m && finalDevKey) this._importRegisterModule(p, finalDevKey);
 
-    const dev = this._ensureDeviceForKey(finalDevKey, modelName);
+    const dev = this._ensureDeviceForKey(finalDevKey, draft.name);
+    if (!deviceExists) dev.model = draft.model;
 
     const knownBySignal = new Map();
     for (const [k, tpl] of Object.entries(this.manifest._templates)) {
@@ -623,7 +774,7 @@ export const importViews = {
       await this._importSaveSignalHints(addedByActions);
       this._setStatus("✓", "ok");
     } catch (e) {
-      console.warn("Не удалось сохранить манифест после импорта:", e);
+      console.warn("Не удалось сохранить базу устройств после импорта:", e);
       this._setStatus("✕", "err");
     }
     this.openImportInbox();

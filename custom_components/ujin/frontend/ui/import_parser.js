@@ -168,6 +168,7 @@ export function parseInboxFile(fileName, content, manifest) {
         signal,
         value,
         tplKey,
+        inBase: !!SIGNAL_HINTS[signal],
         role: KEY_SIGNALS.has(signal) ? "key" : undefined,
         _section: SECTION_BY_TYPE[tpl.type] || "sensors",
         _version: "base",

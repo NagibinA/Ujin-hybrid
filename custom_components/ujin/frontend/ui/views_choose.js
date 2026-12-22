@@ -60,15 +60,27 @@ export const chooseViews = {
     grid.innerHTML = this._renderChooseTemplateRows();
   },
 
+  _chooseTargetContainer(dev) {
+    if (!this._choose || !dev) return null;
+    const ver = this._choose.versionId || "base";
+    if (ver === "base") return dev.base;
+    return (dev.versions && dev.versions[ver]) ? dev.versions[ver] : null;
+  },
+
+  _templateCategoryError(type, category) {
+    if ((type || "") === "sensor" && (category || "") === "config") {
+      return `Сенсор нельзя сделать конфигурационной сущностью (category: config). Сенсор может быть основным (main) или диагностическим (diagnostic).`;
+    }
+    return "";
+  },
+
   _renderChooseTemplateRows() {
     if (!this._choose || !this.manifest) return "";
-    const { devKey, containerType, versionId, section, search } = this._choose;
+    const { devKey, section, search } = this._choose;
     const dev = this.manifest[devKey];
     if (!dev) return "";
 
-    const container = containerType === "base"
-      ? dev.base
-      : (dev.versions && dev.versions[versionId]);
+    const container = this._chooseTargetContainer(dev);
     const existing = new Set(((container && container[section]) || []).filter(x => typeof x === "string"));
 
     const templates = this.manifest._templates || {};
@@ -84,11 +96,12 @@ export const chooseViews = {
       const hay = `${tplKey} ${label} ${sig} ${type}`.toLowerCase();
       if (q && !hay.includes(q)) continue;
 
+      const catBadge = tpl.category ? ` · ${esc(tpl.category)}` : "";
       rows.push(`
         <div class="pick-row" data-tpl-key="${esc(tplKey)}" ${isUsed ? 'style="opacity:.55;cursor:default;"' : ""}>
           <span class="name">${esc(label)}</span>
           <span class="sig">${esc(tplKey)} · ${esc(sig)}</span>
-          <span class="type badge">${esc(type)}</span>
+          <span class="type badge">${esc(type)}${catBadge}</span>
           ${isUsed
             ? `<span class="badge">уже в секции</span>`
             : `<button class="small primary" onclick="event.stopPropagation(); this.getRootNode().host._confirmChooseTemplate('${esc(tplKey)}')">Добавить</button>`
@@ -102,7 +115,7 @@ export const chooseViews = {
 
   renderChooseTemplatePage() {
     if (!this._choose || !this.manifest) return "";
-    const { devKey, containerType, versionId, section, forDevice } = this._choose;
+    const { devKey, versionId, section, forDevice } = this._choose;
     const dev = this.manifest[devKey];
 
     let targetHtml = "";
@@ -121,6 +134,7 @@ export const chooseViews = {
       `;
     }
 
+    const targetLabel = (versionId || "base") === "base" ? "base" : `версия ${versionId}`;
     return `
       <div class="device-page">
         <div class="page-actions">
@@ -128,7 +142,7 @@ export const chooseViews = {
           <span class="page-title">Выбор шаблона → ${esc(section)}</span>
         </div>
         ${targetHtml}
-        <div class="hint" style="margin-bottom:8px;">Устройство: <b>${esc(devKey)}</b> · ${forDevice ? "добавление в устройство" : (containerType === "base" ? "base" : "версия " + esc(versionId))}</div>
+        <div class="hint" style="margin-bottom:8px;">Устройство: <b>${esc(devKey)}</b> · цель: ${esc(targetLabel)}</div>
         <input class="search-input" type="text" placeholder="Поиск по ключу / signal / типу..."
           oninput="this.getRootNode().host._chooseTemplateSearchInput(this.value)">
         <div id="choose-template-list" class="list-scroll">
@@ -140,17 +154,20 @@ export const chooseViews = {
 
   _confirmChooseTemplate(tplKey) {
     if (!this._choose || !this.manifest) return;
-    const { devKey, containerType, versionId, section } = this._choose;
+    const { devKey, section } = this._choose;
     const dev = this.manifest[devKey];
     if (!dev) return;
 
-    const ver = versionId || "base";
-    const container = (containerType === "base" || ver === "base")
-      ? dev.base
-      : (dev.versions && dev.versions[ver]);
-    if (!container) return;
+    const container = this._chooseTargetContainer(dev);
+    if (!container) {
+      alert("Версия не найдена — выберите другую цель добавления.");
+      return;
+    }
 
     const tpl = this.manifest._templates[tplKey] || {};
+    const catErr = this._templateCategoryError(tpl.type, tpl.category);
+    if (catErr) { alert(catErr); return; }
+
     if (!container[section]) container[section] = [];
     const dup = container[section].some(x => {
       if (typeof x === "string") return x === tplKey;

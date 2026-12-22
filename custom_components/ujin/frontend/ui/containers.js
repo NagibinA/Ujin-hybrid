@@ -1,5 +1,6 @@
 // ui/containers.js
 import { renderSection } from "./section.js";
+import { esc } from "./helpers.js";
 
 const ALL_SECTIONS = [
   "sensors", "switches", "binary_sensors", "numbers", "climate",
@@ -54,7 +55,12 @@ export function renderVersions(host, devKey, dev) {
           </span>
         </div>
         <div class="sec-body ${isOpen ? "open" : ""}">
-          ${sectionsHtml || '<div class="hint">Пустая дельта (наследует base)</div>'}
+          ${sectionsHtml || `
+            <div class="hint" style="margin:6px 0;">
+              Пустая дельта (наследует base)
+              <button class="small primary" style="margin-left:6px;"
+                onclick="this.getRootNode().host.openNewTemplateForDevice('${esc(devKey)}','${esc(vid)}')">+ сущность в версию</button>
+            </div>`}
         </div>
       </div>
     `;

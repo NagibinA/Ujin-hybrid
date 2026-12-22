@@ -49,9 +49,29 @@ export const templateActions = {
     this.renderTemplates();
   },
 
+  _sensorConfigBlocked(type, category) {
+    return (type || "") === "sensor" && (category || "") === "config";
+  },
+
   updateTemplate(tplKey, field, value) {
     const tpl = this.manifest._templates[tplKey];
     if (!tpl) return;
+
+    // защита: сенсор не может иметь категорию config
+    if (field === "category") {
+      if (this._sensorConfigBlocked(tpl.type, value)) {
+        alert("Сенсору (type: sensor) нельзя категорию config. Разрешены main и diagnostic.");
+        this.renderTemplates();
+        return;
+      }
+    } else if (field === "type") {
+      const nextType = value || "sensor";
+      if (this._sensorConfigBlocked(nextType, tpl.category)) {
+        tpl.category = "main";
+        alert("У шаблона стоит категория config — при типе sensor она сброшена в main.");
+      }
+    }
+
     const boolFields = ["text", "timestamp", "cloud", "unclear"];
     if (boolFields.includes(field)) {
       if (value) tpl[field] = true;

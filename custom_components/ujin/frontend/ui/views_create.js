@@ -44,11 +44,14 @@ export const createViews = {
     this.renderContent();
   },
 
-  openNewTemplateForDevice(devKey) {
+  openNewTemplateForDevice(devKey, version) {
     this.currentDevice = devKey;
     this.openNewTemplate();
     if (this._draft) {
       this._draft._target = { devKey };
+      if (version && (version === "base" || this.manifest[devKey]?.versions?.[version])) {
+        this._draft._version = version;
+      }
       if (this._draft.signal) {
         this._applySignalHint(this._draft, this._draft.signal, true);
       }
@@ -236,6 +239,9 @@ export const createViews = {
   _draftTypeChange(value) {
     if (!this._draft) return;
     this._draft.type = value;
+    if (value === "sensor" && this._draft.category === "config") {
+      this._draft.category = "main";
+    }
     this.markDirty();
     this.renderContent();
   },
@@ -403,6 +409,10 @@ export const createViews = {
       : mergedFields(TYPE_FIELDS[d.type || "sensor"] || TYPE_FIELDS.sensor, d);
     const has = (f) => effective.includes(f);
 
+    const cats = (d.type || "") === "sensor"
+      ? CATEGORIES.filter(c => c !== "config")
+      : CATEGORIES;
+
     return `
       <div class="device-page">
         <div class="page-actions">
@@ -445,7 +455,7 @@ export const createViews = {
             <input type="text" value="${esc(d.name_key)}" oninput="${upd}('name_key', this.value)">
           </div>
           <div class="field"><label title="category">Категория</label>
-            ${renderSelect(CATEGORIES, d.category, `${upd}('category', this.value)`)}
+            ${renderSelect(cats, d.category, `${upd}('category', this.value)`)}
           </div>
           <div class="field"><label title="icon">Иконка</label>
             <div style="flex:1; min-width:0;">
@@ -545,6 +555,9 @@ export const createViews = {
 
     if (Array.isArray(d.fields) && d.fields.length) tpl.fields = Array.from(new Set(d.fields));
 
+    const catErr = this._templateCategoryError(tpl.type, tpl.category);
+    if (catErr) { d.error = catErr; this.renderContent(); return; }
+
     this.manifest._templates[clean] = tpl;
     this.openTemplates.add(clean);
 
@@ -555,10 +568,13 @@ export const createViews = {
         const ver = d._version || "base";
         const container = ver === "base" ? dev.base : (dev.versions && dev.versions[ver]);
         const sec = d._section || "sensors";
-        if (container) {
-          if (!container[sec]) container[sec] = [];
-          if (!container[sec].includes(clean)) container[sec].push(clean);
+        if (!container) {
+          d.error = `Версия "${ver}" не найдена у устройства.`;
+          this.renderContent();
+          return;
         }
+        if (!container[sec]) container[sec] = [];
+        if (!container[sec].includes(clean)) container[sec].push(clean);
       }
     }
 
@@ -569,6 +585,13 @@ export const createViews = {
     } else {
       this.renderTemplates();
     }
+  },
+
+  _templateCategoryError(type, category) {
+    if ((type || "") === "sensor" && (category || "") === "config") {
+      return `Сенсор нельзя сделать конфигурационной сущностью (category: config). Сенсор может быть основным (main) или диагностическим (diagnostic).`;
+    }
+    return "";
   },
 
   renderNewDevicePage() {

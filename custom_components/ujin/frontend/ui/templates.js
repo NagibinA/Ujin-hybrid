@@ -190,7 +190,8 @@ function renderTemplateFields(host, tplKey, tpl) {
   const name = tpl.name || "";
   const nameKey = tpl.name_key || "";
   const domain = TYPE_TO_DOMAIN[tpl.type] || tpl.type || "";
-  const translation = getTranslation(host, domain, nameKey);
+  const translationRu = getTranslation(host, domain, nameKey, "ru");
+  const translationEn = getTranslation(host, domain, nameKey, "en");
   const knownList = collectKnownSignals(host.manifest);
   const type = tpl.type || "sensor";
 
@@ -199,6 +200,13 @@ function renderTemplateFields(host, tplKey, tpl) {
   const has = (f) => effectiveFields.includes(f);
 
   let fieldsHtml = renderTemplateFieldsSelector(host, tplKey, tpl, effectiveFields);
+
+  const catOptions = (type === "sensor") ? CATEGORIES.filter(c => c !== "config") : CATEGORIES;
+  const catResetBtn = (type === "sensor" && (tpl.category || "") === "config")
+    ? `<button class="small danger" style="margin-left:6px;"
+        onclick="this.getRootNode().host.updateTemplate('${tplKey}','category','main'); this.getRootNode().host.renderTemplates()">
+        конфиг у сенсора — сбросить в main</button>`
+    : "";
 
   fieldsHtml += `
     <div class="field"><label title="ключ шаблона">Ключ шаблона</label>
@@ -214,16 +222,26 @@ function renderTemplateFields(host, tplKey, tpl) {
     <div class="field"><label title="name">Название</label><input type="text" value="${esc(name)}" onchange="${upd},'name',this.value)"></div>
     <div class="field"><label title="name_key">Ключ перевода</label><input type="text" value="${esc(nameKey)}" onchange="${upd},'name_key',this.value)"></div>
     <div class="field">
-      <label title="перевод по name_key">Перевод</label>
+      <label title="перевод по name_key (ru)">Перевод (ru)</label>
       ${
         nameKey
-          ? `<input type="text" value="${esc(translation)}" placeholder="Введите перевод для ${esc(domain)}.${esc(nameKey)}"
-              onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value)">
-             ${translation ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translation)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`}`
+          ? `<input type="text" value="${esc(translationRu)}" placeholder="Введите перевод для ${esc(domain)}.${esc(nameKey)}"
+              onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value, 'ru')">
+             ${translationRu ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translationRu)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`}`
           : `<span class="hint" style="color:#b7791f;">сначала задайте ключ перевода</span>`
       }
     </div>
-    <div class="field"><label title="category">Категория</label>${renderSelect(CATEGORIES, tpl.category, `${upd},'category',this.value)`)}</div>
+    <div class="field">
+      <label title="перевод по name_key (en)">English translation</label>
+      ${
+        nameKey
+          ? `<input type="text" value="${esc(translationEn)}" placeholder="Enter English name for ${esc(domain)}.${esc(nameKey)}"
+              onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value, 'en')">
+             ${translationEn ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translationEn)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">no translation</span>`}`
+          : `<span class="hint" style="color:#b7791f;">set name_key first</span>`
+      }
+    </div>
+    <div class="field"><label title="category">Категория</label>${renderSelect(catOptions, tpl.category, `${upd},'category',this.value)`)}${catResetBtn}</div>
     <div class="field">
       <label title="icon">Иконка</label>
       <div style="flex:1; min-width:0;">
