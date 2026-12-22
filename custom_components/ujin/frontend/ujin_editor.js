@@ -1,4 +1,4 @@
-// ujin_editor.js
+/// ujin_editor.js
 import { renderDeviceCard } from "./render.js";
 import { renderTemplates } from "./ui/templates.js";
 import { renderModules } from "./ui/modules.js";
@@ -22,6 +22,7 @@ import { chooseViews } from "./ui/views_choose.js";
 import { importViews } from "./ui/views_import.js";
 import { helpViews } from "./ui/views_help.js";
 import { signalHintsViews } from "./ui/views_signal_hints.js";
+import { backupViews } from "./ui/views_backup.js";
 
 class UjinEditorPanel extends HTMLElement {
   constructor() {
@@ -32,6 +33,7 @@ class UjinEditorPanel extends HTMLElement {
     this._autoLoaded = false;
     this.manifest = null;
     this.translations = {};
+    this.translationsEn = {};
     this.openSections = new Set();
     this.openItems = new Set();
     this.openVersions = new Set();
@@ -124,7 +126,7 @@ class UjinEditorPanel extends HTMLElement {
         .dev-head .key { margin-left: 0; }
         .dev-head .actions .sep { width: 1px; height: 18px; background: #c9d6e3; margin: 0 4px; }
         .dev-body { padding: 10px 12px; }
-        .scroll-block { max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+        .scroll-block { max-height: 75vh; overflow-y: auto; padding-right: 4px; }
         .row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
         .row label { font-weight: bold; min-width: 120px; }
         .row input, .row select { flex: 1; padding: 6px; border: 1px solid #d7dde3; border-radius: 6px; font: inherit; }
@@ -203,6 +205,10 @@ class UjinEditorPanel extends HTMLElement {
         .help-body h3 { margin: 16px 0 6px; font-size: 14px; color: #1a6fd4; }
         .help-body p, .help-body li { font-size: 13px; line-height: 1.5; }
         .help-body code { background: #eef2f6; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+        .devices-block .card { margin-bottom: 3px; border-radius: 6px; }
+        .devices-block .dev-head { padding: 4px 10px; }
+        .devices-block .dev-head .model-badge { font-size: 11px; }
+
       </style>
       <header>
         <span id="status" class="status-dot ok" title="Готов к работе">✓</span>
@@ -215,6 +221,7 @@ class UjinEditorPanel extends HTMLElement {
         <div class="tab" data-tab="modules">Модули</div>
         <div class="tab" data-tab="signals">База ключей</div>
         <div class="tab" data-tab="import">Данные для обработки</div>
+        <div class="tab" data-tab="backups">Резервные копии</div>
         <div class="tab" data-tab="help">Справка</div>
       </div>
       <div id="wrap">
@@ -447,6 +454,9 @@ class UjinEditorPanel extends HTMLElement {
     } else if (this.currentView === "help") {
       this.currentView = null;
     }
+    if (this.currentTab !== "backups" && this.currentView === "backups") {
+      this.currentView = null;
+    }
 
     this._syncTabs();
 
@@ -460,6 +470,10 @@ class UjinEditorPanel extends HTMLElement {
     }
     if (this.currentTab === "import" && !this.currentView) {
       this.openImportInbox();
+      return;
+    }
+    if (this.currentTab === "backups" && !this.currentView) {
+      this.openBackups();
       return;
     }
     if (this.currentView === "add-entity") {
@@ -500,6 +514,11 @@ class UjinEditorPanel extends HTMLElement {
       div.innerHTML = this.renderImportPreviewPage();
       return;
     }
+    if (this.currentView === "backups") {
+      div.innerHTML = this.renderBackupsPage();
+      this._bindBackupsPage();
+      return;
+    }
 
     if (this.currentDevice && this.manifest && this.manifest[this.currentDevice]) {
       div.innerHTML = this.renderDevicePage(this.currentDevice);
@@ -524,7 +543,14 @@ class UjinEditorPanel extends HTMLElement {
         try {
           this.translations = await this._hass.callApi("GET", "ujin/translations");
         } catch (e) {
-          console.warn("Не удалось загрузить переводы:", e);
+          console.warn("Не удалось загрузить переводы (ru):", e);
+        }
+      }
+      if (Object.keys(this.translationsEn).length === 0) {
+        try {
+          this.translationsEn = await this._hass.callApi("GET", "ujin/translations?lang=en");
+        } catch (e) {
+          console.warn("Не удалось загрузить переводы (en):", e);
         }
       }
 
@@ -585,6 +611,7 @@ Object.assign(
   createViews,
   chooseViews,
   importViews,
+  backupViews,
   helpViews,
   signalHintsViews
 );
