@@ -13,7 +13,7 @@ const ALL_FIELDS = [
   "text", "timestamp", "utc", "reset_after",
   "enabled_by", "inverted_by",
   "brightness_max_key", "alarm_key",
-  "cloud", "unclear", "reason",
+  "cloud", "disabled", "reason",
 ];
 
 export function renderTemplates(host) {
@@ -45,7 +45,7 @@ export function renderTemplates(host) {
   for (const tplKey of keys) {
     const tpl = templates[tplKey];
     const isOpen = host.openTemplates.has(tplKey);
-    const badge = tpl.unclear ? `<span class="badge unclear">unclear</span>` : "";
+    const badge = tpl.disabled ? `<span class="badge unclear">disabled</span>` : "";
     const roleBadge = tpl.role === "key" ? `<span class="badge usage">key</span>` : "";
     const typeBadge = tpl.type ? `<span class="badge">${tpl.type}</span>` : "";
     const sig = tpl.signal || "—";
@@ -162,25 +162,47 @@ function renderTemplateRefSelect(host, tplKey, field, current, knownList) {
 }
 
 function renderTemplateFieldsSelector(host, tplKey, tpl, effectiveFields) {
+  const type = tpl.type || "sensor";
+  const typeFields = TYPE_FIELDS[type] || TYPE_FIELDS.sensor || [];
   const active = new Set(effectiveFields || []);
-  const chips = ALL_FIELDS.map((f) => {
-    const on = active.has(f);
-    return `
-      <button class="small ${on ? "primary" : ""}" style="margin:2px;"
-        onclick="this.getRootNode().host.toggleTemplateField('${esc(tplKey)}','${esc(f)}')">
-        ${on ? "✓ " : ""}${esc(f)}
-      </button>
+  const showAll = host.showAllTemplateFields && host.showAllTemplateFields.has(tplKey);
+
+  const hiddenActive = ALL_FIELDS.filter(f => !typeFields.includes(f) && active.has(f));
+  const hiddenActiveHint = hiddenActive.length
+    ? `<div class="hint" style="margin-top:4px;color:#b7791f;">Включены нестандартные поля: ${hiddenActive.map(esc).join(", ")}</div>`
+    : "";
+
+  let chipsHtml = "";
+  if (showAll) {
+    const chips = ALL_FIELDS.map((f) => {
+      const on = active.has(f);
+      return `
+        <button class="small ${on ? "primary" : ""}" style="margin:2px;"
+          onclick="this.getRootNode().host.toggleTemplateField('${esc(tplKey)}','${esc(f)}')">
+          ${on ? "✓ " : ""}${esc(f)}
+        </button>
+      `;
+    }).join("");
+    chipsHtml = `
+      <div style="margin-top:6px;">
+        <div class="tpl-group-title">Поля шаблона</div>
+        <div style="display:flex; flex-wrap:wrap; gap:2px;">${chips}</div>
+      </div>
     `;
-  }).join("");
+  }
 
   return `
     <div class="tpl-group">
-      <div class="tpl-group-title">Поля шаблона (какие показывать)</div>
-      <div style="display:flex; flex-wrap:wrap; gap:2px;">${chips}</div>
-      <div class="hint" style="margin-top:4px;">
-        Если не настроено — используются поля по типу <code>${esc(tpl.type || "sensor")}</code>.
-        <button class="small" onclick="this.getRootNode().host.resetTemplateFields('${esc(tplKey)}')">сбросить к типу</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button class="small" onclick="this.getRootNode().host.toggleAllTemplateFields('${esc(tplKey)}')">
+          ${showAll ? "скрыть остальные поля" : "показать все поля"}
+        </button>
+        <button class="small" onclick="this.getRootNode().host.resetTemplateFields('${esc(tplKey)}')">
+          сбросить к типу
+        </button>
       </div>
+      ${chipsHtml}
+      ${hiddenActiveHint}
     </div>
   `;
 }
@@ -282,7 +304,7 @@ function renderTemplateFields(host, tplKey, tpl) {
     </div>
   `;
   if (has("cloud")) fieldsHtml += `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${tpl.cloud ? "checked" : ""} onchange="${upd},'cloud',this.checked)"></div>`;
-  fieldsHtml += `<div class="field"><label title="unclear">Не подтверждено</label><input type="checkbox" ${tpl.unclear ? "checked" : ""} onchange="${upd},'unclear',this.checked)"></div>`;
+  fieldsHtml += `<div class="field"><label title="disabled">Не создавать сущность</label><input type="checkbox" ${tpl.disabled ? "checked" : ""} onchange="${upd},'disabled',this.checked)"></div>`;
   fieldsHtml += `<div class="field"><label title="reason">Причина</label><input type="text" value="${esc(tpl.reason || "")}" onchange="${upd},'reason',this.value)"></div>`;
 
   const jsonText = JSON.stringify(tpl, null, 2);

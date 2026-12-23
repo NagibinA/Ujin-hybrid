@@ -95,7 +95,6 @@ export const importViews = {
       const content = res && res.content;
       this._importParsed = parseInboxFile(fileName, content, this.manifest);
       this._importTargetDevice = this._guessImportTargetDevice(this._importParsed);
-      // сброс черновиков имени/модели нового устройства при открытии нового файла
       this._importNewDevName = undefined;
       this._importNewModel = undefined;
       this.currentView = "import-preview";
@@ -133,8 +132,6 @@ export const importViews = {
     this.renderContent();
   },
 
-  // ---------- Черновик нового устройства ----------
-
   _importSetNewDevName(value) {
     this._importNewDevName = value;
   },
@@ -143,7 +140,6 @@ export const importViews = {
     this._importNewModel = value;
   },
 
-  // Имя/модель нового устройства. Для дочернего (m) модель выводится из кода модуля.
   _newDeviceDraft(p) {
     const defModel = p.model
       || (p.m ? `ujin-module-m${p.m}` : (p.modelKey || normalizeKey(p.serial || "") || "ujin_device"));
@@ -155,7 +151,6 @@ export const importViews = {
     };
   },
 
-  // Регистрация кода модуля с подтверждением при перепривязке
   _importRegisterModule(p, finalDevKey) {
     if (!p.m || !this.manifest._modules) return;
     const prev = this.manifest._modules[p.m];
@@ -166,7 +161,6 @@ export const importViews = {
     this.manifest._modules[p.m] = finalDevKey;
   },
 
-  // Поиск существующего шаблона по сигналу — против дублей
   _findTemplateBySignal(signal) {
     if (!this.manifest || !this.manifest._templates) return null;
     for (const [k, t] of Object.entries(this.manifest._templates)) {
@@ -279,6 +273,7 @@ export const importViews = {
     else if (field === "version") u._pendingVersion = value;
     else if (field === "description") u._pendingDescription = value;
     else if (field === "type") u._pendingType = value;
+    else if (field === "disabled") u._pendingDisabled = !!value;
   },
 
   _importSetUnknownBase(idx, field, value) {
@@ -318,7 +313,7 @@ export const importViews = {
         base: {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
           lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
-          covers: [], unclear: []
+          covers: []
         },
         versions: {}
       };
@@ -330,7 +325,7 @@ export const importViews = {
         dev.base = {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
           lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
-          covers: [], unclear: []
+          covers: []
         };
       }
       if (!dev.versions) dev.versions = {};
@@ -345,7 +340,7 @@ export const importViews = {
       dev.versions[ver] = {
         switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
         lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
-        covers: [], unclear: []
+        covers: []
       };
     }
     return dev.versions[ver];
@@ -362,13 +357,9 @@ export const importViews = {
     const version = u._pendingVersion || u._version || p.ver || "base";
     const description = (u._pendingDescription || u._description || hint.description || "").trim();
     const type = u._pendingType || u._type || hint.type || "sensor";
-
-    if (section === "unclear") {
-      u._section = "unclear";
-      u._version = version;
-      this.renderContent();
-      return;
-    }
+    const disabled = u._pendingDisabled !== undefined
+      ? !!u._pendingDisabled
+      : !!(u._disabled || hint.disabled || false);
 
     const targetDev = this._importTargetDevice || "__new__";
     const draft = this._newDeviceDraft(p);
@@ -382,7 +373,6 @@ export const importViews = {
     const container = this._getContainer(dev, version, p.ver);
     if (!container[section]) container[section] = [];
 
-    // Шаблон с этим сигналом уже есть — используем его, не создаём дубль
     let tplKey = this._findTemplateBySignal(u.signal);
     if (!tplKey) {
       const baseKey = normalizeKey(u.signal).toUpperCase();
@@ -394,11 +384,13 @@ export const importViews = {
         if (hint.unit) tpl.unit = hint.unit;
         if (hint.state_class) tpl.state_class = hint.state_class;
         if (hint.category) tpl.category = hint.category;
+        if (disabled) tpl.disabled = true;
         this.manifest._templates[tplKey] = tpl;
       }
+    } else if (disabled && this.manifest._templates[tplKey]) {
+      this.manifest._templates[tplKey].disabled = true;
     }
 
-    // Защита от повторного добавления того же сигнала в секцию
     const alreadyHas = (container[section] || []).some(ref =>
       (typeof ref === "string" && this.manifest._templates[ref] && this.manifest._templates[ref].signal === u.signal) ||
       (ref && ref.signal === u.signal));
@@ -477,7 +469,6 @@ export const importViews = {
     const devForVersions = st.deviceExists ? this.manifest[targetDev] : null;
     const versions = devForVersions ? ["base", ...Object.keys(devForVersions.versions || {})] : ["base"];
 
-    // Черновик имени/модели нового устройства + статус привязки модуля
     const draft = st.needCreateDevice ? this._newDeviceDraft(p) : null;
     const moduleConflict = p.m && this.manifest?._modules && this.manifest._modules[p.m]
       && this.manifest._modules[p.m] !== targetDev;
@@ -539,16 +530,18 @@ export const importViews = {
       `;
     }).join("") || `<div class="hint">нет</div>`;
 
-    const unknownSectionOptions = ["unclear", ...SECTIONS];
     const unknownRows = (p.unknownKeys || []).map((u, idx) => {
       const hint = SIGNAL_HINTS[u.signal] || {};
       const moved = !!u._moved;
-      const curSection = u._moved ? u._movedSection : (u._section || "unclear");
+      const curSection = u._moved ? u._movedSection : (u._section || SECTION_BY_TYPE[hint.type] || "sensors");
       const curVersion = u._moved ? u._movedVersion : (u._version || p.ver || "base");
-      const pendingSection = u._pendingSection || (u._moved ? u._movedSection : (u._section || SECTION_BY_TYPE[hint.type] || "sensors"));
-      const pendingVersion = u._pendingVersion || (u._moved ? u._movedVersion : (u._version || p.ver || "base"));
+      const pendingSection = u._pendingSection || curSection;
+      const pendingVersion = u._pendingVersion || curVersion;
       const pendingType = u._pendingType || u._type || hint.type || "sensor";
       const pendingDescription = u._pendingDescription || u._description || hint.description || "";
+      const pendingDisabled = u._pendingDisabled !== undefined
+        ? !!u._pendingDisabled
+        : !!(u._disabled || hint.disabled || false);
 
       const typeSel = renderSelect(
         TYPES,
@@ -556,7 +549,7 @@ export const importViews = {
         `this.getRootNode().host._importSetUnknownDraft(${idx}, 'type', this.value)`
       );
       const secSel = renderSelect(
-        unknownSectionOptions,
+        SECTIONS,
         pendingSection,
         `this.getRootNode().host._importSetUnknownDraft(${idx}, 'section', this.value)`
       );
@@ -585,6 +578,14 @@ export const importViews = {
         <button class="small primary" onclick="this.getRootNode().host._importAddUnknownToBase(${idx})">в базу ключей</button>
       ` : "";
 
+      const disabledCb = `
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#5c6b7a;">
+          <input type="checkbox" ${pendingDisabled ? "checked" : ""}
+            onchange="this.getRootNode().host._importSetUnknownDraft(${idx}, 'disabled', this.checked)">
+          не создавать сущность
+        </label>
+      `;
+
       return `
         <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
           <span class="kv-key">${esc(u.signal)}</span>
@@ -595,6 +596,7 @@ export const importViews = {
           <span class="hint">версия:</span>${verSel}
           ${descInput}
           ${baseFill}
+          ${disabledCb}
           <button class="small primary" onclick="this.getRootNode().host._importMoveUnknown(${idx})">перенести</button>
           ${moved ? `<button class="small" onclick="this.getRootNode().host._importOpenMovedDevice(${idx})">открыть устройство</button>` : ""}
         </div>
@@ -645,7 +647,8 @@ export const importViews = {
         <div class="meta-block">
           <div class="meta-title">Неописанные сигналы: ${(p.unknownKeys || []).length}</div>
           <div class="hint" style="margin-bottom:4px;">
-            Для каждого сигнала выберите тип/секцию/версию и нажмите «перенести» — он сразу добавится в устройство и база сохранится.
+            Для каждого сигнала выберите тип/секцию/версию (и при необходимости отметьте «не создавать сущность»)
+            и нажмите «перенести» — он сразу добавится в устройство и база сохранится.
             Не нажатые сигналы при «Применить» не добавляются.
           </div>
           ${unknownRows}

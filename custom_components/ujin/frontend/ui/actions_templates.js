@@ -12,12 +12,18 @@ export const templateActions = {
     this.renderTemplates();
   },
 
+  toggleAllTemplateFields(tplKey) {
+    if (!this.showAllTemplateFields) this.showAllTemplateFields = new Set();
+    if (this.showAllTemplateFields.has(tplKey)) this.showAllTemplateFields.delete(tplKey);
+    else this.showAllTemplateFields.add(tplKey);
+    this.renderTemplates();
+  },
+
   toggleTemplateField(tplKey, field) {
     const tpl = this.manifest._templates[tplKey];
     if (!tpl) return;
 
     if (!Array.isArray(tpl.fields)) {
-      // инициализируем текущим эффективным набором (по типу + фактически присутствующие поля)
       const type = tpl.type || "sensor";
       const base = (this.manifest._typeFields && this.manifest._typeFields[type]) || null;
       const fallback = [
@@ -57,7 +63,6 @@ export const templateActions = {
     const tpl = this.manifest._templates[tplKey];
     if (!tpl) return;
 
-    // защита: сенсор не может иметь категорию config
     if (field === "category") {
       if (this._sensorConfigBlocked(tpl.type, value)) {
         alert("Сенсору (type: sensor) нельзя категорию config. Разрешены main и diagnostic.");
@@ -72,7 +77,7 @@ export const templateActions = {
       }
     }
 
-    const boolFields = ["text", "timestamp", "cloud", "unclear"];
+    const boolFields = ["text", "timestamp", "cloud", "disabled"];
     if (boolFields.includes(field)) {
       if (value) tpl[field] = true;
       else delete tpl[field];
@@ -143,6 +148,7 @@ export const templateActions = {
     }
     delete this.manifest._templates[tplKey];
     this.openTemplates.delete(tplKey);
+    if (this.showAllTemplateFields) this.showAllTemplateFields.delete(tplKey);
     this.markDirty();
     this.renderAll();
   },

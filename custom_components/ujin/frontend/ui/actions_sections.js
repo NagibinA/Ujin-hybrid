@@ -11,12 +11,10 @@ function ensureTemplateForObject(host, obj, preferredSection) {
   const signal = String(obj.signal);
   const templates = host.manifest._templates;
 
-  // уже есть шаблон с таким signal — переиспользуем
   for (const [key, tpl] of Object.entries(templates)) {
     if (tpl && String(tpl.signal || "") === signal) return key;
   }
 
-  // новый ключ
   const base = String(signal).toUpperCase().replace(/[^A-Z0-9_]/g, "_") || "SIGNAL";
   let key = base;
   let n = 2;
@@ -33,8 +31,8 @@ function ensureTemplateForObject(host, obj, preferredSection) {
     "name", "name_key", "category", "icon", "device_class", "unit", "state_class",
     "text", "timestamp", "utc", "reset_after",
     "enabled_by", "inverted_by", "brightness_max_key", "alarm_key",
-    "cloud", "value_map", "options", "features",
-    "min", "max", "step",
+    "cloud", "disabled", "value_map", "options", "features",
+    "min", "max", "step", "reason",
   ];
   for (const f of copyFields) {
     if (obj[f] !== undefined) tpl[f] = obj[f];
@@ -191,78 +189,6 @@ export const sectionActions = {
       this.markDirty();
       if (this.currentDevice) this.renderContent(); else this.renderDevices();
     }
-  },
-
-  promoteItem(devKey, containerType, versionId, index, targetSection) {
-    if (!targetSection) return;
-    const dev = this.manifest[devKey];
-    if (!dev) return;
-    const container = this._resolveContainer(devKey, containerType, versionId);
-    if (!container || !container.unclear) return;
-
-    const ref = container.unclear[index];
-    if (ref === undefined) return;
-
-    const refName = typeof ref === "string" ? ref : null;
-    const refObj = isPlainObject(ref) ? ref : null;
-
-    let tplKey = null;
-    if (refName) {
-      tplKey = refName;
-    } else if (refObj) {
-      tplKey = ensureTemplateForObject(this, refObj, targetSection);
-    }
-    if (!tplKey) return;
-
-    const tpl = this.manifest._templates[tplKey];
-    if (!tpl) return;
-
-    if (!container[targetSection]) container[targetSection] = [];
-    const dup = container[targetSection].some(x => {
-      if (typeof x === "string") return x === tplKey;
-      return x && x.signal === tpl.signal;
-    });
-    if (dup) { alert("В целевой секции уже есть этот сигнал"); return; }
-
-    delete tpl.unclear;
-    delete tpl.reason;
-    container.unclear.splice(index, 1);
-    container[targetSection].push(tplKey);
-    this.markDirty();
-    if (this.currentDevice) this.renderContent(); else this.renderDevices();
-  },
-
-  demoteItem(devKey, containerType, versionId, section, index) {
-    const dev = this.manifest[devKey];
-    if (!dev) return;
-    const container = this._resolveContainer(devKey, containerType, versionId);
-    if (!container || !container[section]) return;
-
-    const ref = container[section][index];
-    if (ref === undefined) return;
-
-    if (!container.unclear) container.unclear = [];
-
-    let tplKey = null;
-    if (typeof ref === "string") {
-      tplKey = ref;
-    } else if (isPlainObject(ref)) {
-      tplKey = ensureTemplateForObject(this, ref, "unclear");
-    }
-    if (!tplKey) return;
-
-    if (container.unclear.some(x => x === tplKey)) { alert("Уже в unclear"); return; }
-
-    const tpl = this.manifest._templates[tplKey];
-    if (tpl) {
-      if (!tpl.reason) tpl.reason = "Не подтверждено.";
-      tpl.unclear = true;
-    }
-
-    container[section].splice(index, 1);
-    container.unclear.push(tplKey);
-    this.markDirty();
-    if (this.currentDevice) this.renderContent(); else this.renderDevices();
   },
 
   updateOptionField(devKey, containerType, versionId, section, index, refName, optIndex, key, value) {

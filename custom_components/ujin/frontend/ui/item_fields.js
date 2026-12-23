@@ -136,7 +136,6 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
         : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`)
     : `<span class="hint" style="margin-left:8px;color:#5c6b7a;">ключ перевода не задан</span>`;
 
-  // сенсору нельзя категорию config — исключаем её из списка
   const catOptions = (type === "sensor") ? CATEGORIES.filter(c => c !== "config") : CATEGORIES;
   const catResetBtn = (type === "sensor" && (item.category || "") === "config")
     ? `<button class="small danger" style="margin-left:6px;"
@@ -205,6 +204,7 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
     </div>
   `;
   if (has("cloud")) html += `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${item.cloud ? "checked" : ""} onchange="${upd},'cloud',this.checked)"></div>`;
+  html += `<div class="field"><label title="disabled">Не создавать сущность</label><input type="checkbox" ${item.disabled ? "checked" : ""} onchange="${upd},'disabled',this.checked)"></div>`;
 
   return html;
 }

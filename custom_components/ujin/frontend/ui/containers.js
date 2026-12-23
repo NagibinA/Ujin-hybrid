@@ -4,8 +4,7 @@ import { esc } from "./helpers.js";
 
 const ALL_SECTIONS = [
   "sensors", "switches", "binary_sensors", "numbers", "climate",
-  "selects", "buttons", "lights", "valves", "texts", "covers", "meters",
-  "unclear"
+  "selects", "buttons", "lights", "valves", "texts", "covers", "meters"
 ];
 
 export function renderBase(host, devKey, dev) {

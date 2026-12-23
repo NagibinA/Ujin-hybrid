@@ -195,7 +195,7 @@ export function parseInboxFile(fileName, content, manifest) {
         signal,
         value,
         role: KEY_SIGNALS.has(signal) ? "key" : undefined,
-        _section: "unclear",
+        _section: "sensors",
         _version: "base",
       });
     }

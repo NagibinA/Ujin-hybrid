@@ -27,7 +27,7 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
   const obj = tpl || {};
   const displayLabel = obj.name || obj.name_key || (isRef ? refName : obj.signal) || "—";
   const sig = obj.signal || (isRef ? refName : "—");
-  const unclearBadge = obj.unclear ? `<span class="badge unclear">unclear</span>` : "";
+  const disabledBadge = obj.disabled ? `<span class="badge unclear">disabled</span>` : "";
   const tplBadge = isRef ? `<span class="badge">${refName}</span>` : "";
 
   let fieldsHtml = "";
@@ -62,27 +62,6 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
     </div>
   `;
 
-  const targetSections = ["sensors", "switches", "binary_sensors", "numbers", "climate", "selects", "buttons", "lights", "valves", "texts", "covers", "meters"];
-  let promoteHtml = "";
-  if (sec === "unclear") {
-    promoteHtml = `
-      <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
-        <label>Повысить в</label>
-        <select onchange="this.getRootNode().host.promoteItem('${devKey}','${containerType}','${versionId || ""}',${index},this.value)" style="flex:1;">
-          <option value="">— выберите секцию —</option>
-          ${targetSections.map(s => `<option value="${s}">${s}</option>`).join("")}
-        </select>
-      </div>
-    `;
-  } else if (isRef) {
-    promoteHtml = `
-      <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
-        <label>Понизить</label>
-        <button class="small" onclick="this.getRootNode().host.demoteItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">→ в unclear</button>
-      </div>
-    `;
-  }
-
   return `
     <div class="item">
       <div class="item-head" onclick="this.getRootNode().host.toggleItem('${itemId}')">
@@ -90,7 +69,7 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
         <span class="sig">${displayLabel}</span>
         <span class="key">${sig}</span>
         ${tplBadge}
-        ${unclearBadge}
+        ${disabledBadge}
         <span class="actions">
           <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
         </span>
@@ -98,7 +77,6 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
       <div class="item-body ${isOpen ? "open" : ""}">
         ${fieldsHtml}
         ${moveHtml}
-        ${promoteHtml}
       </div>
     </div>
   `;
