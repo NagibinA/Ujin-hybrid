@@ -54,7 +54,8 @@
         "menu_options": {
           "restore_devices": "Restore hidden devices",
           "update_names": "Update names from cloud",
-          "editor_panel": "Manifest editor"
+          "editor_panel": "Manifest editor",
+          "child_devices": "Child devices (experimental)" 
         }
       },
       "restore_devices": {
@@ -75,7 +76,14 @@
         "data": {
           "show_editor_panel": "Show the editor in the sidebar"
         }
+      },
+      "child_devices": {
+      "title": "Child devices (experimental)",
+      "description": "Allow local UDP commands to child ZigBee modules via their controller. Default: off (currently: {current}).",
+      "data": {
+         "child_local_commands": "Enable local child commands"
       }
+     }
     }
   },
   "issues": {

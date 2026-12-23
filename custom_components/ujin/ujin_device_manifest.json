@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.0",
+    "manifest_version": "4.2",
     "created": "2026-12-22",
-    "integration_version": "4.10.0"
+    "integration_version": "4.10.2"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -11,6 +11,7 @@
     "1630": "zgb_ts0202",
     "1696": "zgb_unknown",
     "1810": "zgb_thermostat_h368",
+    "10015": "ujin-module-m10015",
     "10018": "zgb_rr400zb"
   },
   "_integration": {
@@ -236,7 +237,7 @@
       "signal": "noise-db",
       "name_key": "noise_db",
       "category": "main",
-      "device_class": "SIGNAL_STRENGTH",
+      "device_class": "SOUND_PRESSURE",
       "unit": "dB",
       "state_class": "MEASUREMENT"
     },
@@ -303,7 +304,8 @@
       "category": "main",
       "device_class": "TEMPERATURE",
       "unit": "°C",
-      "state_class": "MEASUREMENT"
+      "state_class": "MEASUREMENT",
+      "cloud": true
     },
     "SYS_MODE": {
       "type": "sensor",
@@ -315,7 +317,8 @@
         "0": "Антизамерзание",
         "1": "Автоматический",
         "2": "Ручной"
-      }
+      },
+      "cloud": true
     },
     "BTN_C1": {
       "type": "sensor",
@@ -427,28 +430,32 @@
       "signal": "wnd_det",
       "name": "Окно открыто",
       "category": "diagnostic",
-      "device_class": "WINDOW"
+      "device_class": "WINDOW",
+      "cloud": true
     },
     "WND_ALARM": {
       "type": "binary_sensor",
       "signal": "wnd_alarm",
       "name": "Тревога окна",
       "category": "diagnostic",
-      "device_class": "PROBLEM"
+      "device_class": "PROBLEM",
+      "cloud": true
     },
     "VLV_DET": {
       "type": "binary_sensor",
       "signal": "vlv_det",
       "name": "Клапан",
       "category": "diagnostic",
-      "device_class": "OPENING"
+      "device_class": "OPENING",
+      "cloud": true
     },
     "VLV_ALARM": {
       "type": "binary_sensor",
       "signal": "vlv_alarm",
       "name": "Тревога клапана",
       "category": "diagnostic",
-      "device_class": "PROBLEM"
+      "device_class": "PROBLEM",
+      "cloud": true
     },
     "RELE1": {
       "type": "switch",
@@ -528,7 +535,8 @@
       "name_key": "child_lock",
       "category": "config",
       "icon": "mdi:lock",
-      "reason": "Не подтверждено."
+      "reason": "Не подтверждено.",
+      "cloud": true
     },
     "BPS": {
       "type": "switch",
@@ -1043,9 +1051,33 @@
       "name": "Термостат",
       "category": "main",
       "cloud": true,
-      "features": [
-        "target_temperature"
-      ]
+      "features": {
+        "target": "treg-air",
+        "current": [
+          "term"
+        ],
+        "current_names": [
+          "Воздух"
+        ],
+        "mode_signal": "sys_mode",
+        "mode": [
+          {
+            "value": 0,
+            "hvac": "off",
+            "name": "Антизамерзание"
+          },
+          {
+            "value": 1,
+            "hvac": "auto",
+            "name": "Автоматический"
+          },
+          {
+            "value": 2,
+            "hvac": "heat",
+            "name": "Ручной"
+          }
+        ]
+      }
     },
     "LAMP_A1_RGBWW": {
       "type": "light",
@@ -1236,14 +1268,6 @@
       "sensors": [
         "RSSI",
         "RSSI_SEN"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "int-evt",
-          "reason": "Событие сенсора — не подтверждено."
-        }
       ]
     },
     "versions": {},
@@ -1261,9 +1285,7 @@
       "binary_sensors": [
         "IN1",
         "IN2"
-      ],
-      "texts": [],
-      "covers": []
+      ]
     },
     "versions": {
       "1.87": {
@@ -1282,9 +1304,7 @@
         ],
         "buttons": [
           "RESET"
-        ],
-        "texts": [],
-        "covers": []
+        ]
       }
     },
     "photo": "/local/ujin/dinrelay_m4.png"
@@ -1299,7 +1319,11 @@
         "REG_DMX_A2",
         "IN1_INV",
         "IN2_INV",
-        "BT_DBL"
+        "BT_DBL",
+        "EN_BZ",
+        "KID_BL",
+        "BPS",
+        "WET_CLEAN"
       ],
       "binary_sensors": [
         "PUSH_T1",
@@ -1314,7 +1338,8 @@
         "HUM",
         "LUX",
         "PUSH_W2",
-        "PUSH_W1"
+        "PUSH_W1",
+        "NOISE_DB"
       ],
       "numbers": [
         "LED_BRIGHT"
@@ -1331,152 +1356,13 @@
         "RING_SENSE",
         "PIR_SEN_SELECT"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "pir-time",
-          "reason": "Время последнего движения (метка времени)."
-        },
-        {
-          "signal": "alarm",
-          "reason": "Тревога — не подтверждено для диммера."
-        },
-        {
-          "signal": "push-w1",
-          "reason": "Время нажатия кнопки 1 (timestamp)."
-        },
-        {
-          "signal": "push-w2",
-          "reason": "Время нажатия кнопки 2 (timestamp)."
-        },
-        {
-          "signal": "capt-ir-raw",
-          "reason": "Приём сырого ИК-пакета — не подтверждено для диммера."
-        },
-        {
-          "signal": "scen",
-          "reason": "Сцена."
-        },
-        {
-          "signal": "ble-scan",
-          "reason": "Служебное: BLE-сканирование."
-        },
-        {
-          "signal": "ip",
-          "reason": "Служебное: IP-адрес."
-        },
-        {
-          "signal": "ver",
-          "reason": "Служебное: версия прошивки."
-        },
-        {
-          "signal": "ai-ns",
-          "reason": "Время начала ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "ai-ne",
-          "reason": "Время окончания ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "tcr",
-          "reason": "Таймер (не подтверждено)."
-        },
-        {
-          "signal": "clr-set",
-          "reason": "Сброс настроек."
-        },
-        {
-          "signal": "lds-cnt",
-          "reason": "Служебное: счетчик."
-        },
-        {
-          "signal": "ble-name",
-          "reason": "Служебное: BLE имя."
-        },
-        {
-          "signal": "hub-mode",
-          "reason": "Служебное: режим хаба."
-        },
-        {
-          "signal": "ble-mac",
-          "reason": "Служебное: BLE MAC."
-        },
-        {
-          "signal": "pan_id",
-          "reason": "Служебное: PAN ID."
-        },
-        {
-          "signal": "udpp",
-          "reason": "Служебное: порт UDP."
-        },
-        {
-          "signal": "crash-rp",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "dl_upd",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "ls-led",
-          "reason": "Служебное: LED."
-        },
-        {
-          "signal": "rs-led",
-          "reason": "Служебное: LED."
-        },
-        {
-          "signal": "alw-rjn",
-          "reason": "Служебное: реконнект."
-        },
-        {
-          "signal": "ss-tbl",
-          "reason": "Матрица связей: кнопка (sn, btn) -> канал (ch). Не отображается как отдельная сущность."
-        },
-        {
-          "signal": "max-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "max-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "ll_ng1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "ll_ng2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "coff-term",
-          "reason": "Коррекция температуры (инженерная настройка)."
-        }
+      "buttons": [
+        "SHOW_YOU",
+        "RESET"
       ]
     },
     "versions": {
-      "2.0.1": {
-        "texts": [],
-        "covers": []
-      },
+      "2.0.1": {},
       "2.8.2": {
         "switches": [
           "BPS",
@@ -1490,9 +1376,7 @@
           "SHOW_YOU",
           "Z_JOIN",
           "RESET"
-        ],
-        "texts": [],
-        "covers": []
+        ]
       }
     },
     "photo": "/local/ujin/ujin-zdm-m2.jpg"
@@ -1539,160 +1423,12 @@
         "RING_SENSE",
         "PIR_SEN_SELECT"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "pir-time",
-          "reason": "Время последнего движения (метка времени)."
-        },
-        {
-          "signal": "alarm",
-          "reason": "Тревога — не подтверждено для диммера."
-        },
-        {
-          "signal": "push-w1",
-          "reason": "Время нажатия кнопки 1 (timestamp)."
-        },
-        {
-          "signal": "push-w2",
-          "reason": "Время нажатия кнопки 2 (timestamp)."
-        },
-        {
-          "signal": "irraw",
-          "reason": "Сырой ИК-пакет."
-        },
-        {
-          "signal": "system_volume",
-          "reason": "Системная громкость — не подтверждено."
-        },
-        {
-          "signal": "music_volume",
-          "reason": "Громкость музыки — не подтверждено."
-        },
-        {
-          "signal": "main-gas",
-          "reason": "Газ — не подтверждено."
-        },
-        {
-          "signal": "ble-scan",
-          "reason": "Служебное: BLE-сканирование."
-        },
-        {
-          "signal": "ip",
-          "reason": "Служебное: IP-адрес."
-        },
-        {
-          "signal": "ver",
-          "reason": "Служебное: версия прошивки."
-        },
-        {
-          "signal": "ai-ns",
-          "reason": "Время начала ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "ai-ne",
-          "reason": "Время окончания ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "tcr",
-          "reason": "Таймер (не подтверждено)."
-        },
-        {
-          "signal": "clr-set",
-          "reason": "Сброс настроек."
-        },
-        {
-          "signal": "lds-cnt",
-          "reason": "Служебное: счетчик."
-        },
-        {
-          "signal": "ble-name",
-          "reason": "Служебное: BLE имя."
-        },
-        {
-          "signal": "hub-mode",
-          "reason": "Служебное: режим хаба."
-        },
-        {
-          "signal": "ble-mac",
-          "reason": "Служебное: BLE MAC."
-        },
-        {
-          "signal": "pan_id",
-          "reason": "Служебное: PAN ID."
-        },
-        {
-          "signal": "udpp",
-          "reason": "Служебное: порт UDP."
-        },
-        {
-          "signal": "crash-rp",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "dl_upd",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "ls-led",
-          "reason": "Служебное: LED."
-        },
-        {
-          "signal": "rs-led",
-          "reason": "Служебное: LED."
-        },
-        {
-          "signal": "alw-rjn",
-          "reason": "Служебное: реконнект."
-        },
-        {
-          "signal": "ss-tbl",
-          "reason": "Матрица связей: кнопка (sn, btn) -> канал (ch). Не отображается как отдельная сущность."
-        },
-        {
-          "signal": "max-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "max-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "ll_ng1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "ll_ng2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "coff-term",
-          "reason": "Коррекция температуры (инженерная настройка)."
-        }
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {
-      "2.0.1": {
-        "texts": [],
-        "covers": []
-      },
+      "2.0.1": {},
       "2.8.2": {
         "switches": [
           "BPS",
@@ -1703,9 +1439,7 @@
         ],
         "buttons": [
           "SHOW_YOU"
-        ],
-        "texts": [],
-        "covers": []
+        ]
       }
     }
   },
@@ -1737,97 +1471,8 @@
       "selects": [
         "RING_SENSE"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "trele-w",
-          "reason": "Время удержания реле клапана — не подтверждено."
-        },
-        {
-          "signal": "inrt-rele",
-          "reason": "Время работы привода (подтверждено)."
-        },
-        {
-          "signal": "pwr-brd",
-          "reason": "Напряжение платы (диагностика)."
-        },
-        {
-          "signal": "evt1-cfg",
-          "reason": "Настройка события 1 (не подтверждено)."
-        },
-        {
-          "signal": "evt2-cfg",
-          "reason": "Настройка события 2 (не подтверждено)."
-        },
-        {
-          "signal": "evt3-cfg",
-          "reason": "Настройка события 3 (не подтверждено)."
-        },
-        {
-          "signal": "prt1-cfg",
-          "reason": "Настройка порта 1."
-        },
-        {
-          "signal": "prt1-evt",
-          "reason": "Событие порта 1."
-        },
-        {
-          "signal": "lds-cnt",
-          "reason": "Счетчик (не подтверждено)."
-        },
-        {
-          "signal": "ld-brk",
-          "reason": "Не подтверждено."
-        },
-        {
-          "signal": "wet_clean",
-          "reason": "Влажная уборка (подтверждено)."
-        },
-        {
-          "signal": "show-you",
-          "reason": "Подать сигнал (подтверждено)."
-        },
-        {
-          "signal": "scen",
-          "reason": "Сцена."
-        },
-        {
-          "signal": "ble-scan",
-          "reason": "Служебное: BLE-сканирование."
-        },
-        {
-          "signal": "ip",
-          "reason": "Служебное: IP-адрес."
-        },
-        {
-          "signal": "ver",
-          "reason": "Служебное: версия прошивки."
-        },
-        {
-          "signal": "ble-name",
-          "reason": "Служебное: BLE имя."
-        },
-        {
-          "signal": "ble-mac",
-          "reason": "Служебное: BLE MAC."
-        },
-        {
-          "signal": "udpp",
-          "reason": "Служебное: порт UDP."
-        },
-        {
-          "signal": "crash-rp",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "dl_upd",
-          "reason": "Служебное."
-        },
-        {
-          "signal": "upd_progress",
-          "reason": "Служебное."
-        }
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {},
@@ -1840,7 +1485,8 @@
     "base": {
       "switches": [
         "KID_BL",
-        "RELE_INV"
+        "RELE_INV",
+        "CAPT_IR_RAW"
       ],
       "sensors": [
         "TERM",
@@ -1851,166 +1497,15 @@
       ],
       "numbers": [
         "BR_LCD",
-        "HYST"
+        "HYST",
+        "TMXS2",
+        "TMN2"
       ],
       "climate": [
         "THERMOSTAT"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "treg-type",
-          "reason": "Тип регулятора — не подтверждено."
-        },
-        {
-          "signal": "sex-en",
-          "reason": "Включение внешнего датчика — не подтверждено."
-        },
-        {
-          "signal": "rele-t",
-          "reason": "Состояние реле — не подтверждено."
-        },
-        {
-          "signal": "coff-term",
-          "reason": "Коррекция температуры (инженерная настройка)."
-        },
-        {
-          "signal": "coff-ntc",
-          "reason": "Коррекция NTC (инженерная настройка)."
-        },
-        {
-          "signal": "load",
-          "reason": "Нагрузка."
-        },
-        {
-          "signal": "pi-t",
-          "reason": "PI-таймер."
-        },
-        {
-          "signal": "k-treg",
-          "reason": "Коэффициент."
-        },
-        {
-          "signal": "lowcost",
-          "reason": "Режим."
-        },
-        {
-          "signal": "schedule",
-          "reason": "Расписание (сложная структура)."
-        },
-        {
-          "signal": "tref",
-          "reason": "Опорная температура."
-        },
-        {
-          "signal": "rel-repose",
-          "reason": "Пауза реле."
-        },
-        {
-          "signal": "rst-dsp-tm",
-          "reason": "Сброс дисплея."
-        },
-        {
-          "signal": "scr_time",
-          "reason": "Время экрана."
-        },
-        {
-          "signal": "thr-alarm",
-          "reason": "Порог тревоги (сложная структура)."
-        },
-        {
-          "signal": "wmesh_en",
-          "reason": "Mesh."
-        },
-        {
-          "signal": "wmesh_id",
-          "reason": "Mesh ID."
-        },
-        {
-          "signal": "wid_auto",
-          "reason": "Авто."
-        },
-        {
-          "signal": "coff-bme",
-          "reason": "Коррекция BME."
-        },
-        {
-          "signal": "ble-scan",
-          "reason": "BLE-сканирование."
-        },
-        {
-          "signal": "mic-en",
-          "reason": "Микрофон (не подтверждено)."
-        },
-        {
-          "signal": "qua-en",
-          "reason": "Качество воздуха (не подтверждено)."
-        },
-        {
-          "signal": "lux",
-          "reason": "Освещённость (не в манифесте)."
-        },
-        {
-          "signal": "lux-en",
-          "reason": "Включение датчика освещённости (не подтверждено)."
-        },
-        {
-          "signal": "scen",
-          "reason": "Сцена."
-        },
-        {
-          "signal": "ext_mod",
-          "reason": "Модули."
-        },
-        {
-          "signal": "time",
-          "reason": "Часы."
-        },
-        {
-          "signal": "time-utc",
-          "reason": "UTC."
-        },
-        {
-          "signal": "udpp",
-          "reason": "Порт UDP."
-        },
-        {
-          "signal": "ip",
-          "reason": "IP-адрес."
-        },
-        {
-          "signal": "ver",
-          "reason": "Версия прошивки."
-        },
-        {
-          "signal": "ble-name",
-          "reason": "BLE имя."
-        },
-        {
-          "signal": "ble-mac",
-          "reason": "BLE MAC."
-        },
-        {
-          "signal": "tx-ble-pwr",
-          "reason": "Мощность BLE."
-        },
-        {
-          "signal": "dl_upd",
-          "reason": "Обновление."
-        },
-        {
-          "signal": "last_reboot",
-          "reason": "Последняя перезагрузка."
-        },
-        {
-          "signal": "upd_progress",
-          "reason": "Прогресс обновления."
-        },
-        {
-          "signal": "en-mic",
-          "reason": "Микрофон (не подтверждено)."
-        }
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {},
@@ -2056,54 +1551,6 @@
         "LEDSTAT_OFF",
         "RING_SENSE",
         "PIR_SEN_SELECT"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "pir-time",
-          "reason": "Время последнего движения (метка времени)."
-        },
-        {
-          "signal": "mesh_info",
-          "reason": "JSON-строка с информацией о Mesh."
-        },
-        {
-          "signal": "tx-ble-pwr",
-          "reason": "Мощность BLE (не подтверждено)."
-        },
-        {
-          "signal": "wmesh_en",
-          "reason": "Mesh (не подтверждено)."
-        },
-        {
-          "signal": "wmesh_id",
-          "reason": "Mesh ID."
-        },
-        {
-          "signal": "wid_auto",
-          "reason": "Авто."
-        },
-        {
-          "signal": "alw-rjn",
-          "reason": "Реконнект."
-        },
-        {
-          "signal": "ble-scan",
-          "reason": "BLE-сканирование."
-        },
-        {
-          "signal": "bt-dbl",
-          "reason": "Bluetooth."
-        },
-        {
-          "signal": "coff-bme",
-          "reason": "Коррекция BME."
-        },
-        {
-          "signal": "coff-ntc",
-          "reason": "Коррекция NTC."
-        }
       ]
     },
     "versions": {}
@@ -2117,11 +1564,17 @@
         "REG_DMX_A1",
         "REG_DMX_A2",
         "KID_BL",
-        "BPS"
+        "BPS",
+        "EN_BZ",
+        "CAPT_IR_RAW",
+        "IN1_INV",
+        "IN2_INV",
+        "BT_DBL"
       ],
       "binary_sensors": [
         "PIR",
-        "PUSH_T1"
+        "PUSH_T1",
+        "PUSH_TIME2"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -2132,104 +1585,27 @@
         "TVOC",
         "AIR_PRESSURE",
         "AIR_IAQ",
-        "NOISE_DB_MIC"
+        "NOISE_DB_MIC",
+        "BRD_TERM",
+        "PUSH_W1",
+        "PIR_TIME"
       ],
       "numbers": [
-        "LED_BRIGHT"
+        "LED_BRIGHT",
+        "PIR_SEN"
       ],
       "lights": [
         "LAMP_A1",
         "LAMP_A2"
       ],
       "buttons": [
-        "SHOW_YOU"
+        "SHOW_YOU",
+        "RESET"
       ],
       "selects": [
-        "RING_SENSE_ALT"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "ss-tbl",
-          "reason": "Матрица связей."
-        },
-        {
-          "signal": "soft_off_tm",
-          "reason": "Время мягкого выключения."
-        },
-        {
-          "signal": "mic-en",
-          "reason": "Микрофон — не подтверждено."
-        },
-        {
-          "signal": "coff-ntc",
-          "reason": "Коррекция NTC (инженерная настройка)."
-        },
-        {
-          "signal": "coff-term",
-          "reason": "Коррекция температуры (инженерная настройка)."
-        },
-        {
-          "signal": "alarm",
-          "reason": "Тревога — не подтверждено."
-        },
-        {
-          "signal": "ai-ns",
-          "reason": "Время начала ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "ai-ne",
-          "reason": "Время окончания ночного режима (секунды от полуночи)."
-        },
-        {
-          "signal": "tcr",
-          "reason": "Таймер (не подтверждено)."
-        },
-        {
-          "signal": "chs",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "tps1",
-          "reason": "Тип кнопки 1 — не подтверждено."
-        },
-        {
-          "signal": "tps2",
-          "reason": "Тип кнопки 2 — не подтверждено."
-        },
-        {
-          "signal": "ll_ng1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "ll_ng2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "en-mic",
-          "reason": "Микрофон (не подтверждено)."
-        },
-        {
-          "signal": "wmesh_en",
-          "reason": "Mesh."
-        },
-        {
-          "signal": "wmesh_id",
-          "reason": "Mesh ID."
-        },
-        {
-          "signal": "wid_auto",
-          "reason": "Авто."
-        },
-        {
-          "signal": "coff-bme",
-          "reason": "Коррекция BME."
-        },
-        {
-          "signal": "tx-ble-pwr",
-          "reason": "Мощность BLE."
-        }
+        "RING_SENSE_ALT",
+        "LEDSTAT_ON",
+        "LEDSTAT_OFF"
       ]
     },
     "versions": {}
@@ -2258,69 +1634,8 @@
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "tps1",
-          "reason": "Тип кнопки 1 — не подтверждено."
-        },
-        {
-          "signal": "tps2",
-          "reason": "Тип кнопки 2 — не подтверждено."
-        },
-        {
-          "signal": "sn-btn2-en",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "max-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "max-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "min-pls2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff1",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "set-aff2",
-          "reason": "Инженерная настройка."
-        },
-        {
-          "signal": "mem_a1",
-          "reason": "Память канала 1 — не подтверждено."
-        },
-        {
-          "signal": "mem_a2",
-          "reason": "Память канала 2 — не подтверждено."
-        },
-        {
-          "signal": "tcr",
-          "reason": "Таймер (не подтверждено)."
-        },
-        {
-          "signal": "chs",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "tx-ble-pwr",
-          "reason": "Мощность BLE."
-        },
-        {
-          "signal": "app_event",
-          "reason": "События приложения."
-        }
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {}
@@ -2343,25 +1658,11 @@
         "CURRENT",
         "PWR_AC_IN"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "in1-inv",
-          "reason": "Инверсия входа 1 — не подтверждено для этой модели."
-        },
-        {
-          "signal": "lkw-flag",
-          "reason": "Память при потере питания — не подтверждено."
-        },
-        {
-          "signal": "adc",
-          "reason": "Значение АЦП."
-        },
-        {
-          "signal": "eavl",
-          "reason": "Доступность — не подтверждено."
-        }
+      "buttons": [
+        "RESET"
+      ],
+      "selects": [
+        "TPS1"
       ]
     },
     "versions": {}
@@ -2375,14 +1676,20 @@
         "EN_BZ",
         "KID_BL",
         "RELE_W_INV",
-        "BPS"
+        "BPS",
+        "EN_MIC",
+        "WET_CLEAN"
       ],
       "binary_sensors": [
         "LEAK_ALARM",
-        "LEAK_INT"
+        "LEAK_INT",
+        "PUSH_TIME2"
       ],
       "sensors": [
-        "RSSI_ALT"
+        "RSSI_ALT",
+        "BRD_TERM",
+        "PUSH_W1",
+        "LD_BRK"
       ],
       "numbers": [
         "LED_BRIGHT_LED"
@@ -2393,8 +1700,10 @@
       "selects": [
         "RING_SENSE_ALT"
       ],
-      "texts": [],
-      "covers": []
+      "buttons": [
+        "SHOW_YOU",
+        "RESET"
+      ]
     },
     "versions": {}
   },
@@ -2412,7 +1721,9 @@
       "binary_sensors": [
         "PIR_NO_CLOUD",
         "PUSH_TIME1",
-        "PUSH_TIME2"
+        "PUSH_TIME2",
+        "PUSH_T2",
+        "PUSH_T1"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -2420,55 +1731,16 @@
         "HUM",
         "LUX",
         "CO2",
-        "TVOC"
+        "TVOC",
+        "PIR_TIME"
       ],
       "numbers": [
         "LED_BRIGHT",
-        "PIR_SEN"
+        "PIR_SEN",
+        "COFF_TERM"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "ble-cnt",
-          "reason": "BLE-счётчик."
-        },
-        {
-          "signal": "ble.nm",
-          "reason": "BLE имя."
-        },
-        {
-          "signal": "ble.addr",
-          "reason": "BLE адрес."
-        },
-        {
-          "signal": "ble.rssi",
-          "reason": "BLE RSSI."
-        },
-        {
-          "signal": "ble.raw",
-          "reason": "BLE raw."
-        },
-        {
-          "signal": "ble-type",
-          "reason": "Тип BLE-устройства."
-        },
-        {
-          "signal": "lqi",
-          "reason": "Качество связи."
-        },
-        {
-          "signal": "wnd_det",
-          "reason": "Детектор окна."
-        },
-        {
-          "signal": "push-w1",
-          "reason": "Время нажатия кнопки 1 (timestamp)."
-        },
-        {
-          "signal": "push-w2",
-          "reason": "Время нажатия кнопки 2 (timestamp)."
-        }
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {}
@@ -2495,22 +1767,6 @@
       ],
       "climate": [
         "THERMOSTAT_SIMPLE"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "wnd_det",
-          "reason": "Детектор окна."
-        },
-        {
-          "signal": "msensor-sn",
-          "reason": "Серийный номер материнского сенсора."
-        },
-        {
-          "signal": "sys_mode",
-          "reason": "Режим системы — не подтверждено для этой модели."
-        }
       ]
     },
     "versions": {}
@@ -2521,7 +1777,10 @@
     "model": "sdimmer_m32",
     "base": {
       "switches": [
-        "KID_BL"
+        "KID_BL",
+        "LED_ADPT",
+        "EN_ARM",
+        "BT_DBL"
       ],
       "binary_sensors": [
         "PIR"
@@ -2539,205 +1798,14 @@
         "LAMP_A1",
         "LAMP_A2"
       ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "ver",
-          "reason": "Словарь: Версия микропрограммы — идентификатор/версия. Нет в списке сигналов модели. Берем по умолчанию"
-        },
-        {
-          "signal": "uniq_id",
-          "reason": "Словарь: Уникальный идентификатор запроса — идентификатор/версия. Нет в списке сигналов модели."
-        },
-        {
-          "signal": "last-cmd",
-          "reason": "Строка — назначение не определено."
-        },
-        {
-          "signal": "hw-pb",
-          "reason": "Словарь: Тип платы питания — идентификатор/версия."
-        },
-        {
-          "signal": "fw-pb",
-          "reason": "Словарь: Версия микропрограммы платы питания — идентификатор/версия."
-        },
-        {
-          "signal": "tmr-aoff1",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "brd-term",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "sptch-a1",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "sptch-a2",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "ln-pls1",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "ln-pls2",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "ln-prd1",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "ln-prd2",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "bpr",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "chs",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "3line",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "atl",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "umin",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "sh-tm",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "reset",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "term-ch",
-          "reason": "Число — назначение не определено."
-        },
-        {
-          "signal": "coff-lux",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "qua-er",
-          "reason": "Флаг 0/1 ошибка датчика воздуха — назначение не подтверждено."
-        },
-        {
-          "signal": "lds-cnt",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "ping",
-          "reason": "Словарь: Пинг серверов — служебное поле."
-        },
-        {
-          "signal": "rf-on",
-          "reason": "Флаг 0/1 — назначение не подтверждено."
-        },
-        {
-          "signal": "ip",
-          "reason": "Словарь: IP-адрес — идентификатор/версия. Нет в списке сигналов модели. Берем по умолчанию"
-        },
-        {
-          "signal": "sp",
-          "reason": "Строка — назначение не определено."
-        },
-        {
-          "signal": "s",
-          "reason": "Словарь: Размер основного пакета — служебное поле."
-        },
-        {
-          "signal": "pb-en",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "term-en",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "lux-en",
-          "reason": "Есть/нет датчик освещенности"
-        },
-        {
-          "signal": "dgpir-en",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "pir-en",
-          "reason": "Есть/нет датчик движения"
-        },
-        {
-          "signal": "qua-en",
-          "reason": "Есть/нет датчик качества водуха"
-        },
-        {
-          "signal": "vad-en",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "capt-ir-raw",
-          "reason": "Включатель приема сырого пакета ИК"
-        },
-        {
-          "signal": "pwr-brd",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "pwr-in",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "tcp-state",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "tmr-aoff2",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "reg-dmx-a1",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "reg-dmx-a2",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "max-pls1",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "max-pls2",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "min-pls1",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "min-pls2",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "set-aff1",
-          "reason": "Назначение не подтверждено."
-        },
-        {
-          "signal": "set-aff2",
-          "reason": "Назначение не подтверждено."
-        }
+      "numbers": [
+        "COFF_TERM",
+        "PIR_SEN",
+        "LED_BRIGHT"
+      ],
+      "selects": [
+        "LEDSTAT_ON",
+        "LEDSTAT_OFF"
       ]
     },
     "versions": {}
@@ -2764,8 +1832,9 @@
         "TREG_AIR_TARGET",
         "SYS_MODE"
       ],
-      "texts": [],
-      "covers": []
+      "climate": [
+        "THERMOSTAT_SIMPLE"
+      ]
     },
     "versions": {}
   },
@@ -2782,9 +1851,7 @@
         "BLE_TYPE",
         "BTN_C1",
         "PUSH_W0"
-      ],
-      "texts": [],
-      "covers": []
+      ]
     },
     "versions": {},
     "photo": "/local/ujin/m1593.png"
@@ -2801,14 +1868,6 @@
         "LQI",
         "BLE_TYPE",
         "BAT_LEVEL"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        {
-          "signal": "pir-time",
-          "reason": "Время последнего срабатывания датчика движения (метка времени)."
-        }
       ]
     },
     "versions": {}
@@ -2823,9 +1882,7 @@
         "Z_MFR",
         "Z_MODEL",
         "Z_IEEE"
-      ],
-      "texts": [],
-      "covers": []
+      ]
     },
     "versions": {}
   },
@@ -2839,14 +1896,50 @@
       ],
       "sensors": [
         "LQI"
-      ],
-      "texts": [],
-      "covers": [],
-      "unclear": [
-        "PWR_AC_IN",
-        "KID_BL"
       ]
     },
+    "versions": {}
+  },
+  "termostat_m4": {
+    "device_name": "termostat_m4",
+    "manufacturer": "Ujin",
+    "model": "termostat_m4",
+    "base": {
+      "switches": [
+        "RELE_INV",
+        "KID_BL"
+      ],
+      "sensors": [
+        "RSSI",
+        "TERM",
+        "HUM",
+        "TREG_ERR"
+      ],
+      "numbers": [
+        "LED_BRIGHT",
+        "COFF_TERM",
+        "TMXS2",
+        "HYST",
+        "TMN2"
+      ],
+      "climate": [
+        "THERMOSTAT"
+      ],
+      "buttons": [
+        "RESET"
+      ],
+      "selects": [
+        "RING_SENSE",
+        "LEDSTAT_ON"
+      ]
+    },
+    "versions": {}
+  },
+  "ujin-module-m10015": {
+    "device_name": "Дочерний модуль m10015",
+    "manufacturer": "Ujin",
+    "model": "ujin-module-m10015",
+    "base": {},
     "versions": {}
   }
 }

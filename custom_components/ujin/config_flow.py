@@ -1,3 +1,4 @@
+# config_flow.py
 """Config flow for Ujin Smart Home integration."""
 from __future__ import annotations
 
@@ -152,7 +153,6 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     def _hide_cloud_only_devices(self, entry: config_entries.ConfigEntry) -> None:
-        """Облако-only устройства: в скрытые + убрать из реестра устройств."""
         data = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
         if not data:
             return
@@ -194,7 +194,6 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     def _unhide_cloud_only_devices(self, entry: config_entries.ConfigEntry) -> None:
-        """При возврате в облако возвращаем то, что спрятали автоматически."""
         auto = list(entry.options.get("cloud_only_hidden", []))
         if not auto:
             return
@@ -249,7 +248,7 @@ class UjinConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class UjinOptionsFlow(config_entries.OptionsFlow):
-    """Настройки интеграции: меню действий (устройства / имена / редактор)."""
+    """Настройки интеграции: меню действий (устройства / имена / редактор / дочерние)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         unknown_count = 0
@@ -263,12 +262,16 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
                 )
         return self.async_show_menu(
             step_id="init",
-            menu_options=["restore_devices", "update_names", "editor_panel"],
+            menu_options=[
+                "restore_devices",
+                "update_names",
+                "editor_panel",
+                "child_devices",
+            ],
             description_placeholders={"unknown_count": str(unknown_count)},
         )
 
     async def async_step_restore_devices(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Возврат скрытых устройств в HA."""
         hidden_devices = self.config_entry.options.get("hidden_devices", [])
         hidden_names = self.config_entry.options.get("hidden_names", {})
 
@@ -312,7 +315,6 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
         )
 
     async def async_step_update_names(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Обновляет имена устройств из облака и сохраняет их в custom_names."""
         if user_input is not None:
             data = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
             updated = 0
@@ -352,7 +354,6 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
         )
 
     async def async_step_editor_panel(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Включение/выключение панели редактора манифеста в боковой панели."""
         current = bool(self.config_entry.options.get("show_editor_panel", False))
 
         if user_input is not None:
@@ -371,4 +372,31 @@ class UjinOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional("show_editor_panel", default=current): cv.boolean,
             }),
             description_placeholders={"current": "включена" if current else "выключена"},
+        )
+
+    async def async_step_child_devices(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        """Экспериментальная опция: локальные команды дочерним ZigBee-модулям.
+
+        ВНИМАНИЕ: локальная отправка через контроллера может менять short address
+        дочернего модуля и приводить к потере телеметрии по нему до перепривязки.
+        По умолчанию выключено; основной путь для дочерних — облако.
+        """
+        current = bool(self.config_entry.options.get("child_local_commands", False))
+
+        if user_input is not None:
+            enabled = bool(user_input.get("child_local_commands", False))
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self.config_entry.options,
+                    "child_local_commands": enabled,
+                },
+            )
+
+        return self.async_show_form(
+            step_id="child_devices",
+            data_schema=vol.Schema({
+                vol.Optional("child_local_commands", default=current): cv.boolean,
+            }),
+            description_placeholders={"current": "включено" if current else "выключено"},
         )

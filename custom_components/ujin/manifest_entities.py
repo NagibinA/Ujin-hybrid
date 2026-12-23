@@ -1,3 +1,4 @@
+# manifest_entities.py
 """Сборка сущностей из ujin_device_manifest.json (механизм 4.3.0)."""
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ _MERGE_SECTIONS = (
     "switches", "binary_sensors", "sensors", "meters",
     "numbers", "lights", "valves", "climate", "buttons", "selects",
 )
-_ALL_SECTIONS = _MERGE_SECTIONS + ("unclear",)
+_ALL_SECTIONS = _MERGE_SECTIONS + ("texts", "covers", "unclear")
 
 _KIND_DOMAIN = {
     "switches": "switch",
@@ -115,23 +116,13 @@ def _merge_section_by_signal(
     return out
 
 
-def _merge_unclear(
-    base_list: list[dict[str, Any]],
-    version_list: list[dict[str, Any]] | None,
-) -> list[dict[str, Any]]:
-    out = list(base_list or [])
-    if version_list:
-        out.extend(version_list)
-    return out
-
-
 def strip_empty_sections(data: dict[str, Any]) -> dict[str, Any]:
-    """Удаляет пустые секции из base/versions и плоского формата устройств.
+    """Чистит базу устройств при сохранении.
 
-    Секции с пустым списком и отсутствующие секции для сборки равнозначны
-    (model() подставляет [], пустая версия наследует base), поэтому удаление
-    пустых списков ничего не меняет в работе интеграции — только чистит файл.
-    Секции texts и covers под будущее не трогаются.
+    - Секция unclear удаляется ВСЕГДА (независимо от содержимого):
+      она устарела, её роль теперь выполняет флаг disabled.
+    - Пустые секции (включая texts, covers) удаляются: пустой список и
+      отсутствие секции для сборки равнозначны.
     Изменяет data на месте и возвращает её же.
     """
     if not isinstance(data, dict):
@@ -149,6 +140,7 @@ def strip_empty_sections(data: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(base, dict) and not isinstance(versions, dict):
             containers.append(body)
         for c in containers:
+            c.pop("unclear", None)
             for sec in list(c.keys()):
                 if sec in _ALL_SECTIONS:
                     if isinstance(c[sec], list) and len(c[sec]) == 0:
@@ -228,10 +220,6 @@ class UjinManifest:
             else:
                 sections[k] = _merge_section_by_signal(base_list, None)
 
-        sections["unclear"] = _merge_unclear(
-            base.get("unclear") if isinstance(base.get("unclear"), list) else [],
-            version_body.get("unclear") if isinstance(version_body, dict) else None,
-        )
         return sections
 
     def device_name(self, model: str | None) -> str | None:
@@ -353,6 +341,8 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
     kind = _KIND_BY_SECTION[section]
     out: list[ManifestSpec] = []
     for desc in sections.get(section, []):
+        if desc.get("disabled"):
+            continue
         enabled_by = desc.get("enabled_by")
         if enabled_by:
             val = dev.get("signals", {}).get(enabled_by)

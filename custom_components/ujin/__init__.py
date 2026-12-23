@@ -49,7 +49,7 @@ from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.10.0-editor (2026-12-22)"
+INTEGRATION_BUILD = "4.10.2-editor (2026-12-24)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
@@ -1175,14 +1175,35 @@ async def async_send_device_changes(
     data = hass.data[DOMAIN][entry_id]
     hub = data.get("hub")
     device = hub.devices.get(serial) if hub else None
-    if device is not None and device.available and device.token:
-        try:
-            await hub.async_send_changes(serial, changes)
-            return
-        except HomeAssistantError as err:
-            _LOGGER.debug(
-                "Local send to %s failed, falling back to cloud: %s", serial, err
-            )
+
+    is_virtual = bool(device is not None and device.is_virtual)
+
+    if is_virtual:
+        # Дочернее (виртуальное) устройство:
+        # 1) локально через контроллера — только если включена экспериментальная опция;
+        # 2) иначе — сразу облако (локальный путь для виртуальных не пробуем).
+        options = {}
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is not None:
+            options = entry.options or {}
+        if options.get("child_local_commands", False):
+            try:
+                await hub.async_send_virtual_changes(serial, changes)
+                return
+            except HomeAssistantError as err:
+                _LOGGER.debug(
+                    "UJIN: local command to child %s via controller failed: %s",
+                    serial, err,
+                )
+    else:
+        if device is not None and device.available and device.token:
+            try:
+                await hub.async_send_changes(serial, changes)
+                return
+            except HomeAssistantError as err:
+                _LOGGER.debug(
+                    "Local send to %s failed, falling back to cloud: %s", serial, err
+                )
 
     api = data.get("api")
     if api is None:

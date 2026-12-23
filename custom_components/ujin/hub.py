@@ -1,3 +1,4 @@
+# hub.py
 """UDP hub for UJIN Local."""
 from __future__ import annotations
 
@@ -284,6 +285,48 @@ class UjinHub:
             serial, device.ip_address, device.management_port, changes,
         )
 
+    async def async_send_virtual_changes(
+        self, serial: int, changes: dict[str, Any]
+    ) -> None:
+        """Команда дочернему ZigBee-модулю через контроллера.
+
+        Формат: id = serial дочернего, token = токен родителя (контроллера),
+        отправка на IP/порт контроллера.
+        """
+        if self.transport is None:
+            raise HomeAssistantError("UJIN local transport is not available")
+
+        ctrl_serial, _m, _model = self._find_controller_for(serial)
+        if ctrl_serial is None:
+            raise HomeAssistantError(f"UJIN: no controller found for child {serial}")
+
+        controller = self.devices.get(ctrl_serial)
+        if controller is None:
+            raise HomeAssistantError(f"UJIN: controller {ctrl_serial} is not known")
+        if not controller.available:
+            raise HomeAssistantError(f"UJIN: controller {ctrl_serial} is unavailable")
+        if not controller.token:
+            raise HomeAssistantError(f"UJIN: controller {ctrl_serial} has no token yet")
+
+        unique_id = int(time.time_ns() // 1_000_000 % 100_000_000)
+        payload = build_management_command(serial, controller.token, unique_id, changes)
+
+        child = self.devices.get(serial)
+        if child is not None:
+            child.signals.update(changes)
+            child.local_keys.update(changes.keys())
+            self._persist_device()
+            self._dispatch_updated(child, force=True)
+
+        self.transport.sendto(
+            payload, (controller.ip_address, controller.management_port)
+        )
+        _LOGGER.debug(
+            "UJIN command to child %s via controller %s (%s:%s): %s",
+            serial, ctrl_serial, controller.ip_address,
+            controller.management_port, changes,
+        )
+
     async def async_discover(self) -> None:
         if self.transport is None:
             return
@@ -318,7 +361,6 @@ class UjinHub:
             if packet.model and packet.model != "UJIN device":
                 device.model = packet.model
 
-        # Уведомление о неизвестном родительском устройстве
         if is_known_model(device.model):
             persistent_notification.dismiss(
                 self.hass, notification_id=f"ujin_unknown_device_{serial}"
@@ -560,7 +602,6 @@ class UjinHub:
         meta: dict[str, Any],
         data: dict[str, Any],
     ) -> None:
-        """Дописывает в файл только новые ключи. Существующие — не трогаем."""
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             doc = self._inbox_read(path)
@@ -608,7 +649,6 @@ class UjinHub:
         return None, None, None
 
     def _inbox_for_serial(self, serial: int, data: dict[str, Any]) -> None:
-        """Один файл на serial: {serial}.json."""
         device = self.devices.get(serial)
         model = device.model if device is not None else None
         if model in ("UJIN device", "UJIN sensor"):

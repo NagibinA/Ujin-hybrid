@@ -404,5 +404,23 @@
     "category": "main",
     "name": "Уровень сигнала датчика",
     "description": "Уровень сигнала датчика протечки"
+  },
+  "pir-en": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Флаг датчика движения",
+    "description": "Наличие на плате датчика движения"
+  },
+  "bps": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Звук при старте",
+    "description": "Звуковой сигнал при старте"
   }
 }
