@@ -38,6 +38,7 @@ class UjinEditorPanel extends HTMLElement {
     this.openItems = new Set();
     this.openVersions = new Set();
     this.openTemplates = new Set();
+    this.showAllTemplateFields = new Set();
     this.openSignalHints = new Set();
     this.collapsedDevices = new Set();
     this.templatesCollapsed = false;
