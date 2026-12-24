@@ -27,6 +27,8 @@ export function renderTemplates(host) {
       <b>Шаблоны</b>
       <span class="key">${keys.length}</span>
       <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addTemplate()">создать шаблон</button>
+      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateExport()">выгрузить</button>
+      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateImport()">загрузить из файла</button>
     </div>
   `;
 

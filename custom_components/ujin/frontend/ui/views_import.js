@@ -2,13 +2,14 @@
 import { esc, renderSelect } from "./helpers.js";
 import { parseInboxFile, normalizeKey, uniqueTemplateKey } from "./import_parser.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
+import { TYPES, TYPE_TO_DOMAIN } from "./constants.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
   "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
 ];
 
-const TYPES = [
+const TYPES_LIST = [
   "sensor", "binary_sensor", "switch", "number", "select",
   "button", "light", "valve", "climate", "text", "cover",
 ];
@@ -27,6 +28,10 @@ const SECTION_BY_TYPE = {
   cover: "covers",
   meter: "meters",
 };
+
+const TPL_FORMAT_VERSION = 1;
+const TPL_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+const TPL_KEY_RE = /^[^\s.][^\s]*$/;
 
 export const importViews = {
   openImportInbox() {
@@ -203,8 +208,6 @@ export const importViews = {
     input.click();
   },
 
-  // ---------- Состояние предпросмотра ----------
-
   _importStatus(p) {
     const targetDev = this._importTargetDevice || "__new__";
     const deviceExists = targetDev !== "__new__" && !!(this.manifest && this.manifest[targetDev]);
@@ -301,8 +304,6 @@ export const importViews = {
     this._setStatus("✓", "ok");
     this.renderContent();
   },
-
-  // ---------- Работа с базой устройств ----------
 
   _ensureDeviceForKey(finalDevKey, modelName) {
     if (!this.manifest[finalDevKey]) {
@@ -509,7 +510,7 @@ export const importViews = {
       const baseFill = needBase ? `
         <div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; padding:6px; background:#fff8e1; border-radius:6px;">
           <span class="badge unclear">нет в базе ключей</span>
-          ${renderSelect(TYPES, a._base_type || "sensor", `this.getRootNode().host._importSetKnownBase(${idx},'type',this.value)`)}
+          ${renderSelect(TYPES_LIST, a._base_type || "sensor", `this.getRootNode().host._importSetKnownBase(${idx},'type',this.value)`)}
           <input type="text" value="${esc(a._base_name || "")}" placeholder="название"
             onchange="this.getRootNode().host._importSetKnownBase(${idx},'name',this.value)" style="width:140px;">
           <input type="text" value="${esc(a._base_description || "")}" placeholder="описание"
@@ -544,7 +545,7 @@ export const importViews = {
         : !!(u._disabled || hint.disabled || false);
 
       const typeSel = renderSelect(
-        TYPES,
+        TYPES_LIST,
         pendingType,
         `this.getRootNode().host._importSetUnknownDraft(${idx}, 'type', this.value)`
       );
@@ -656,8 +657,6 @@ export const importViews = {
       </div>
     `;
   },
-
-  // ---------- Применение импорта ----------
 
   _collectNewHintsFromActions(p) {
     const added = {};
@@ -796,5 +795,716 @@ export const importViews = {
         });
       })
       .catch(e => console.warn("Не удалось пометить imported:", e));
+  },
+
+  // =========================================================================
+  // Выгрузка/загрузка шаблонов
+  // =========================================================================
+
+  _tplExportDateStamp() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  },
+
+  openTemplateExport() {
+    if (!this.manifest || !this.manifest._templates) {
+      alert("Шаблоны не загружены.");
+      return;
+    }
+    this.currentTab = "templates";
+    this._tplExport = {
+      mode: "all",
+      selected: new Set(),
+      error: "",
+    };
+    this.currentView = "template-export";
+    this.renderContent();
+  },
+
+  _tplExportListScrollTop() {
+    const el = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-list");
+    return el ? (el.scrollTop || 0) : 0;
+  },
+
+  _tplExportRerenderKeepScroll() {
+    const st = this._tplExportListScrollTop();
+    this.renderContent();
+    const el = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-list");
+    if (el) el.scrollTop = st;
+  },
+
+  _tplExportSetMode(mode) {
+    if (!this._tplExport) return;
+    this._tplExport.mode = mode === "selected" ? "selected" : "all";
+    this.renderContent();
+  },
+
+  _tplExportToggle(key) {
+    if (!this._tplExport) return;
+    if (this._tplExport.selected.has(key)) this._tplExport.selected.delete(key);
+    else this._tplExport.selected.add(key);
+    this._tplExportRerenderKeepScroll();
+  },
+
+  _tplExportSelectAll() {
+    if (!this._tplExport) return;
+    const keys = Object.keys(this.manifest._templates || {});
+    this._tplExport.selected = new Set(keys);
+    this._tplExportRerenderKeepScroll();
+  },
+
+  _tplExportClear() {
+    if (!this._tplExport) return;
+    this._tplExport.selected = new Set();
+    this._tplExportRerenderKeepScroll();
+  },
+
+  _bindTemplateExportPage() {
+  },
+
+  renderTemplateExportPage() {
+    const ex = this._tplExport || { mode: "all", selected: new Set() };
+    const templates = this.manifest._templates || {};
+    const keys = Object.keys(templates).sort();
+
+    const rows = keys.map((key) => {
+      const tpl = templates[key] || {};
+      const usage = this._templateUsage(key).length;
+      const checked = ex.selected.has(key);
+      const typeBadge = tpl.type ? `<span class="badge">${esc(tpl.type)}</span>` : "";
+      return `
+        <div class="pick-row" style="cursor:pointer;" onclick="this.getRootNode().host._tplExportToggle('${esc(key)}')">
+          <input type="checkbox" ${checked ? "checked" : ""} onclick="event.stopPropagation(); this.getRootNode().host._tplExportToggle('${esc(key)}')">
+          <span class="name">${esc(key)}</span>
+          <span class="sig">${esc(tpl.signal || "—")}</span>
+          <span class="type">${typeBadge}<span class="badge usage">×${usage}</span></span>
+        </div>
+      `;
+    }).join("") || `<div class="hint" style="padding:8px;">Шаблонов нет.</div>`;
+
+    const selectedCount = ex.selected.size;
+    const canExportSelected = ex.mode === "all" || selectedCount > 0;
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Выгрузка шаблонов</span>
+          <button class="small primary" ${canExportSelected ? "" : "disabled"}
+            onclick="this.getRootNode().host.exportTemplates(${ex.mode === "all" ? "null" : "Array.from(this.getRootNode().host._tplExport.selected)"})">
+            Выгрузить
+          </button>
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Что выгрузить</div>
+          <div class="row">
+            <label>Режим</label>
+            <select onchange="this.getRootNode().host._tplExportSetMode(this.value)">
+              <option value="all" ${ex.mode === "all" ? "selected" : ""}>Все шаблоны (${keys.length})</option>
+              <option value="selected" ${ex.mode === "selected" ? "selected" : ""}>Только выбранные</option>
+            </select>
+          </div>
+          <div class="hint">
+            Выгрузка не изменяет базу. Имя файла: <code>ujin-templates-${esc(this._tplExportDateStamp())}.json</code>
+            ${ex.mode === "selected" ? ` (выбрано: ${selectedCount})` : ""}
+          </div>
+        </div>
+
+        ${ex.mode === "selected" ? `
+          <div class="meta-block">
+            <div class="meta-title">Выбор шаблонов</div>
+            <div style="display:flex; gap:6px; margin-bottom:6px;">
+              <button class="small" onclick="this.getRootNode().host._tplExportSelectAll()">выбрать все</button>
+              <button class="small" onclick="this.getRootNode().host._tplExportClear()">снять выделение</button>
+            </div>
+            <div class="list-scroll" id="tpl-export-list">${rows}</div>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  },
+
+  exportTemplates(selectedKeys) {
+    if (!this.manifest || !this.manifest._templates) return;
+    const templates = this.manifest._templates;
+    const allKeys = Object.keys(templates);
+    const keys = Array.isArray(selectedKeys) ? selectedKeys : allKeys;
+    const part = Array.isArray(selectedKeys);
+
+    const outTemplates = {};
+    for (const k of keys) {
+      if (Object.prototype.hasOwnProperty.call(templates, k)) {
+        outTemplates[k] = templates[k];
+      }
+    }
+
+    const payload = {
+      ujin_templates: TPL_FORMAT_VERSION,
+      exported_at: new Date().toISOString(),
+      templates: outTemplates,
+    };
+
+    const fileName = part
+      ? `ujin-templates-${this._tplExportDateStamp()}-part.json`
+      : `ujin-templates-${this._tplExportDateStamp()}.json`;
+
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this._tplExport = null;
+      this.currentView = null;
+      this._setStatus("✓", "ok");
+      this.renderContent();
+    } catch (e) {
+      alert("Не удалось выгрузить шаблоны: " + (e.message || e));
+    }
+  },
+
+  openTemplateImport() {
+    if (!this.manifest || !this.manifest._templates) {
+      alert("База не загружена.");
+      return;
+    }
+    this.currentTab = "templates";
+    this._tplImport = {
+      fileName: "",
+      raw: null,
+      records: [],
+      strategy: "skip",
+      error: "",
+      warnings: [],
+      total: 0,
+      newCount: 0,
+      conflictCount: 0,
+      invalidCount: 0,
+      summaryReady: false,
+    };
+    this.currentView = "template-import";
+    this.renderContent();
+  },
+
+  _bindTemplateImportPage() {
+  },
+
+  renderTemplateImportPage() {
+    const imp = this._tplImport || {};
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
+          <span class="page-title">Загрузка шаблонов из файла</span>
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Файл шаблонов</div>
+          <div class="hint" style="margin-bottom:8px;">
+            Выберите JSON-файл выгрузки шаблонов (формат <code>ujin_templates</code>, до 5 МБ).
+          </div>
+          <button class="small primary" onclick="this.getRootNode().host._tplImportPickFile()">Выбрать файл…</button>
+          ${imp.fileName ? `<div class="hint" style="margin-top:6px;">Выбран: <b>${esc(imp.fileName)}</b></div>` : ""}
+          ${imp.error ? `<div class="form-error">${esc(imp.error)}</div>` : ""}
+        </div>
+      </div>
+    `;
+  },
+
+  _tplImportPickFile() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (file.size > TPL_IMPORT_MAX_BYTES) {
+        this._tplImport.error = `Файл слишком большой (${file.size} байт, максимум ${TPL_IMPORT_MAX_BYTES}).`;
+        this.renderContent();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        this._tplImportParse(String(reader.result || ""), file.name);
+      };
+      reader.onerror = () => {
+        this._tplImport.error = "Не удалось прочитать файл.";
+        this.renderContent();
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  },
+
+  _tplImportParse(text, fileName) {
+    const imp = this._tplImport;
+    if (!imp) return;
+    imp.fileName = fileName || "";
+    imp.error = "";
+    imp.warnings = [];
+
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      imp.error = "Ошибка разбора JSON: " + (e.message || e);
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    }
+
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      imp.error = "Не похоже на файл шаблонов UJIN: ожидается JSON-объект.";
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(data, "templates")) {
+      imp.error = "Не похоже на файл шаблонов UJIN: нет поля templates.";
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    }
+
+    const ver = data.ujin_templates;
+    if (ver === undefined || ver === null) {
+      imp.warnings.push("Устаревший формат: нет поля ujin_templates — интерпретируем как версию 1.");
+    } else if (typeof ver !== "number" || !isFinite(ver)) {
+      imp.error = "Некорректное поле ujin_templates (ожидается число).";
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    } else if (ver > TPL_FORMAT_VERSION) {
+      imp.error = `Формат создан более новой версией редактора (ujin_templates=${ver}, поддерживается до ${TPL_FORMAT_VERSION}).`;
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    }
+
+    const tpls = data.templates;
+    if (!tpls || typeof tpls !== "object" || Array.isArray(tpls)) {
+      imp.error = "Поле templates должно быть объектом «ключ → шаблон».";
+      imp.summaryReady = false;
+      this.renderContent();
+      return;
+    }
+
+    const existing = this.manifest._templates || {};
+    const records = [];
+    let newCount = 0, conflictCount = 0, invalidCount = 0;
+
+    for (const key of Object.keys(tpls)) {
+      const rec = tpls[key];
+      const val = this._tplValidateRecord(key, rec);
+      if (!val.valid) {
+        invalidCount += 1;
+        records.push({ key, record: rec, status: "invalid", reason: val.reason });
+        continue;
+      }
+      if (Object.prototype.hasOwnProperty.call(existing, key)) {
+        conflictCount += 1;
+        records.push({
+          key,
+          record: rec,
+          existing: existing[key],
+          status: "conflict",
+          reason: "",
+        });
+      } else {
+        newCount += 1;
+        records.push({ key, record: rec, status: "new", reason: "" });
+      }
+    }
+
+    imp.raw = data;
+    imp.records = records;
+    imp.total = records.length;
+    imp.newCount = newCount;
+    imp.conflictCount = conflictCount;
+    imp.invalidCount = invalidCount;
+    imp.summaryReady = true;
+    this.currentView = "template-import-preview";
+    this.renderContent();
+  },
+
+  _tplValidateRecord(key, rec) {
+    if (typeof key !== "string" || !key) {
+      return { valid: false, reason: "пустой ключ" };
+    }
+    if (!TPL_KEY_RE.test(key)) {
+      return { valid: false, reason: "ключ содержит пробелы или начинается с точки" };
+    }
+    if (!rec || typeof rec !== "object" || Array.isArray(rec)) {
+      return { valid: false, reason: "запись шаблона не объект" };
+    }
+    const type = rec.type;
+    if (!type || typeof type !== "string" || !TYPES.includes(type)) {
+      return { valid: false, reason: `неизвестный type: ${String(type)}` };
+    }
+    if (!(type in TYPE_TO_DOMAIN)) {
+      return { valid: false, reason: `тип ${type} не поддерживается редактором` };
+    }
+    if (rec.features !== undefined) {
+      const f = rec.features;
+      const ok = (f && typeof f === "object" && !Array.isArray(f)) || Array.isArray(f);
+      if (!ok) return { valid: false, reason: "features должен быть объектом (или массивом)" };
+    }
+    if (rec.value_map !== undefined) {
+      const vm = rec.value_map;
+      if (!vm || typeof vm !== "object" || Array.isArray(vm)) {
+        return { valid: false, reason: "value_map должен быть объектом" };
+      }
+    }
+    if (rec.options !== undefined) {
+      const opts = rec.options;
+      if (!Array.isArray(opts)) {
+        return { valid: false, reason: "options должен быть массивом" };
+      }
+      for (const o of opts) {
+        if (!o || typeof o !== "object" || Array.isArray(o)) {
+          return { valid: false, reason: "элемент options должен быть объектом {value,label}" };
+        }
+      }
+    }
+    return { valid: true, reason: "" };
+  },
+
+  _tplImportSetStrategy(strategy) {
+    if (!this._tplImport) return;
+    this._tplImport.strategy = strategy;
+    this.renderContent();
+  },
+
+  _tplImportResolveName(baseKey) {
+    const existing = this.manifest._templates || {};
+    if (!Object.prototype.hasOwnProperty.call(existing, baseKey)) return baseKey;
+    let candidate = `${baseKey}-import`;
+    if (!Object.prototype.hasOwnProperty.call(existing, candidate)) return candidate;
+    let n = 2;
+    while (Object.prototype.hasOwnProperty.call(existing, `${baseKey}-import-${n}`)) n += 1;
+    return `${baseKey}-import-${n}`;
+  },
+
+  // ---------- Сравнение записей для конфликтов ----------
+
+  _tplShortValue(v) {
+    if (v === undefined) return "—";
+    let s;
+    try {
+      s = typeof v === "string" ? v : JSON.stringify(v);
+    } catch {
+      s = String(v);
+    }
+    if (s === undefined) s = "—";
+    return s.length > 80 ? s.slice(0, 77) + "…" : s;
+  },
+
+  _tplDiffRecords(existing, incoming) {
+    const ex = (existing && typeof existing === "object") ? existing : {};
+    const inc = (incoming && typeof incoming === "object") ? incoming : {};
+    const fields = Array.from(new Set([...Object.keys(ex), ...Object.keys(inc)])).sort();
+    const diffs = [];
+    for (const f of fields) {
+      const hasEx = Object.prototype.hasOwnProperty.call(ex, f);
+      const hasInc = Object.prototype.hasOwnProperty.call(inc, f);
+      const a = hasEx ? ex[f] : undefined;
+      const b = hasInc ? inc[f] : undefined;
+      let same = false;
+      if (hasEx && hasInc) {
+        try { same = JSON.stringify(a) === JSON.stringify(b); }
+        catch { same = String(a) === String(b); }
+      }
+      if (same) continue;
+      diffs.push({
+        field: f,
+        existing: hasEx ? this._tplShortValue(a) : "— (нет)",
+        incoming: hasInc ? this._tplShortValue(b) : "— (нет)",
+      });
+    }
+    return diffs;
+  },
+
+  _tplRenderConflictBlock(r) {
+    const diffs = this._tplDiffRecords(r.existing, r.record);
+    const exJson = JSON.stringify(r.existing || {}, null, 2);
+    const incJson = JSON.stringify(r.record || {}, null, 2);
+
+    const diffRows = diffs.map(d => `
+      <tr>
+        <td style="padding:2px 6px; font-family:monospace; font-size:11px;">${esc(d.field)}</td>
+        <td style="padding:2px 6px; background:#fef2f2; color:#991b1b; font-family:monospace; font-size:11px; white-space:pre-wrap; word-break:break-word;">${esc(d.existing)}</td>
+        <td style="padding:2px 6px; background:#ecfdf5; color:#065f46; font-family:monospace; font-size:11px; white-space:pre-wrap; word-break:break-word;">${esc(d.incoming)}</td>
+      </tr>
+    `).join("");
+
+    return `
+      <details style="margin:4px 0 8px 0;" open>
+        <summary style="cursor:pointer; font-size:12px; color:#92400e;">
+          Конфликт: существующий и загружаемый отличаются (${diffs.length} полей) — показать
+        </summary>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px;">
+          <div style="flex:1; min-width:240px;">
+            <div class="hint" style="margin-bottom:2px; color:#991b1b;"><b>Существующий</b></div>
+            <pre style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 8px; font-size:11px; line-height:1.4; max-height:220px; overflow:auto; margin:0; white-space:pre;">${esc(exJson)}</pre>
+          </div>
+          <div style="flex:1; min-width:240px;">
+            <div class="hint" style="margin-bottom:2px; color:#065f46;"><b>Загружаемый</b></div>
+            <pre style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:6px; padding:6px 8px; font-size:11px; line-height:1.4; max-height:220px; overflow:auto; margin:0; white-space:pre;">${esc(incJson)}</pre>
+          </div>
+        </div>
+        ${diffs.length ? `
+          <div style="margin-top:6px; overflow-x:auto;">
+            <table style="border-collapse:collapse; width:100%; font-size:11px;">
+              <thead>
+                <tr style="background:#eef2f6;">
+                  <th style="text-align:left; padding:2px 6px;">поле</th>
+                  <th style="text-align:left; padding:2px 6px;">существующий</th>
+                  <th style="text-align:left; padding:2px 6px;">загружаемый</th>
+                </tr>
+              </thead>
+              <tbody>${diffRows}</tbody>
+            </table>
+          </div>
+        ` : `<div class="hint" style="margin-top:6px;">Записи идентичны по содержимому.</div>`}
+      </details>
+    `;
+  },
+
+  renderTemplateImportPreviewPage() {
+    const imp = this._tplImport;
+    if (!imp || !imp.summaryReady) return this.renderTemplateImportPage();
+
+    const strategy = imp.strategy || "skip";
+    const rows = imp.records.map((r) => {
+      let badge = "";
+      let keyOut = r.key;
+      if (r.status === "new") badge = `<span class="badge usage">новый</span>`;
+      else if (r.status === "conflict") {
+        if (strategy === "replace") badge = `<span class="badge unclear">заменит</span>`;
+        else if (strategy === "rename") {
+          keyOut = this._tplImportResolveName(r.key);
+          badge = `<span class="badge unclear">→ ${esc(keyOut)}</span>`;
+        } else badge = `<span class="badge">пропуск (конфликт)</span>`;
+      } else if (r.status === "invalid") {
+        badge = `<span class="badge err">невалиден: ${esc(r.reason)}</span>`;
+      }
+      const tpl = r.record || {};
+      const conflictBlock = r.status === "conflict"
+        ? this._tplRenderConflictBlock(r)
+        : "";
+      return `
+        <div style="margin-bottom:6px;">
+          <div class="pick-row" style="cursor:default;">
+            <span class="name">${esc(keyOut)}</span>
+            <span class="sig">${esc(tpl.signal || "—")} · ${esc(tpl.type || "")}</span>
+            <span class="type">${badge}</span>
+          </div>
+          ${conflictBlock}
+        </div>
+      `;
+    }).join("");
+
+    const warningHtml = imp.warnings.length
+      ? `<div style="background:#fde68a; color:#92400e; border-radius:6px; padding:8px 10px; margin-bottom:10px; font-size:13px;">
+          <b>Предупреждения:</b>
+          <ul style="margin:4px 0 0 18px;">${imp.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+        </div>`
+      : "";
+
+    const invalidHtml = imp.invalidCount
+      ? `<div class="hint" style="margin-top:6px;">Невалидные записи будут пропущены (${imp.invalidCount}).</div>`
+      : "";
+
+    const strategyUi = imp.conflictCount
+      ? `
+        <div class="meta-block">
+          <div class="meta-title">Стратегия для конфликтов по ключу</div>
+          <label style="display:block; margin-bottom:4px;">
+            <input type="radio" name="tpl-imp-strategy" value="skip" ${strategy === "skip" ? "checked" : ""}
+              onchange="this.getRootNode().host._tplImportSetStrategy('skip')">
+            Пропустить (существующий шаблон не трогать)
+          </label>
+          <label style="display:block; margin-bottom:4px;">
+            <input type="radio" name="tpl-imp-strategy" value="replace" ${strategy === "replace" ? "checked" : ""}
+              onchange="this.getRootNode().host._tplImportSetStrategy('replace')">
+            Заменить (записать загружаемую версию поверх)
+          </label>
+          <label style="display:block;">
+            <input type="radio" name="tpl-imp-strategy" value="rename" ${strategy === "rename" ? "checked" : ""}
+              onchange="this.getRootNode().host._tplImportSetStrategy('rename')">
+            Переименовать (суффикс -import, -import-2, …)
+          </label>
+        </div>
+      `
+      : "";
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.openTemplateImport()">← Назад</button>
+          <span class="page-title">Предпросмотр загрузки шаблонов</span>
+          <button class="small primary" ${imp.total > 0 ? "" : "disabled"}
+            onclick="this.getRootNode().host._tplImportApply()">Загрузить</button>
+        </div>
+
+        ${warningHtml}
+
+        <div class="meta-block">
+          <div class="meta-title">Сводка</div>
+          <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:13px;">
+            <span>файл: <b>${esc(imp.fileName || "—")}</b></span>
+            <span>всего: <b>${imp.total}</b></span>
+            <span>новых: <b>${imp.newCount}</b></span>
+            <span>конфликтов: <b>${imp.conflictCount}</b></span>
+            <span>невалидных: <b>${imp.invalidCount}</b></span>
+          </div>
+          ${invalidHtml}
+        </div>
+
+        ${strategyUi}
+
+        <div class="meta-block">
+          <div class="meta-title">Записи</div>
+          <div class="list-scroll" id="tpl-import-list">${rows || `<div class="hint" style="padding:8px;">Шаблонов в файле нет.</div>`}</div>
+        </div>
+      </div>
+    `;
+  },
+
+  async _tplImportApply() {
+    const imp = this._tplImport;
+    if (!imp || !this.manifest) return;
+
+    if (!this.manifest._templates) this.manifest._templates = {};
+
+    try {
+      this._lastTemplateImportSnapshot = JSON.parse(JSON.stringify(this.manifest._templates));
+    } catch {
+      this._lastTemplateImportSnapshot = null;
+    }
+
+    const strategy = imp.strategy || "skip";
+    const result = {
+      added: [],
+      replaced: [],
+      renamed: [],
+      skipped: [],
+      invalid: [],
+    };
+
+    for (const r of imp.records) {
+      if (r.status === "invalid") {
+        result.invalid.push({ key: r.key, reason: r.reason });
+        continue;
+      }
+      if (r.status === "new") {
+        this.manifest._templates[r.key] = r.record;
+        result.added.push(r.key);
+        continue;
+      }
+      if (strategy === "skip") {
+        result.skipped.push({ key: r.key, reason: "конфликт, стратегия «пропустить»" });
+        continue;
+      }
+      if (strategy === "replace") {
+        this.manifest._templates[r.key] = r.record;
+        result.replaced.push(r.key);
+        continue;
+      }
+      if (strategy === "rename") {
+        const newKey = this._tplImportResolveName(r.key);
+        this.manifest._templates[newKey] = r.record;
+        result.renamed.push({ from: r.key, to: newKey });
+        continue;
+      }
+    }
+
+    this.markDirty();
+    const saved = await this.saveManifestOnly();
+
+    this._tplImportResult = {
+      ...result,
+      saved,
+      fileName: imp.fileName,
+      snapshotAvailable: !!this._lastTemplateImportSnapshot,
+    };
+    this._tplImport = null;
+    this.currentView = "template-import-result";
+    this.renderContent();
+  },
+
+  renderTemplateImportResultPage() {
+    const res = this._tplImportResult;
+    if (!res) return this.renderTemplateImportPage();
+
+    const skipped = res.skipped.map(s => `<li>${esc(s.key)} — ${esc(s.reason)}</li>`).join("");
+    const invalid = res.invalid.map(s => `<li>${esc(s.key)} — ${esc(s.reason)}</li>`).join("");
+    const renamed = res.renamed.map(s => `<li>${esc(s.from)} → ${esc(s.to)}</li>`).join("");
+    const added = res.added.map(k => `<li>${esc(k)}</li>`).join("");
+    const replaced = res.replaced.map(k => `<li>${esc(k)}</li>`).join("");
+
+    const details = `
+      <details style="margin-top:8px;">
+        <summary>Подробности</summary>
+        <div style="margin-top:6px;">
+          <b>Добавлено (${res.added.length}):</b>${added ? `<ul style="margin:4px 0 0 18px;">${added}</ul>` : `<div class="hint">нет</div>`}
+          <b>Заменено (${res.replaced.length}):</b>${replaced ? `<ul style="margin:4px 0 0 18px;">${replaced}</ul>` : `<div class="hint">нет</div>`}
+          <b>Переименовано (${res.renamed.length}):</b>${renamed ? `<ul style="margin:4px 0 0 18px;">${renamed}</ul>` : `<div class="hint">нет</div>`}
+          <b>Пропущено (${res.skipped.length}):</b>${skipped ? `<ul style="margin:4px 0 0 18px;">${skipped}</ul>` : `<div class="hint">нет</div>`}
+          <b>Невалидные (${res.invalid.length}):</b>${invalid ? `<ul style="margin:4px 0 0 18px;">${invalid}</ul>` : `<div class="hint">нет</div>`}
+        </div>
+      </details>
+    `;
+
+    const saveStatus = res.saved
+      ? `<div class="hint" style="color:#2e7d32;">База сохранена на диск.</div>`
+      : `<div class="hint" style="color:#c0392b;">Не удалось сохранить базу — проверьте лог. Изменения остались в редакторе.</div>`;
+
+    const undoBtn = res.snapshotAvailable
+      ? `<button class="small danger" onclick="this.getRootNode().host._tplImportUndo()">Отменить загрузку</button>`
+      : "";
+
+    return `
+      <div class="device-page">
+        <div class="page-actions">
+          <button class="small" onclick="this.getRootNode().host.openTemplateImport()">← К загрузке</button>
+          <span class="page-title">Загрузка шаблонов завершена</span>
+          ${undoBtn}
+        </div>
+
+        <div class="meta-block">
+          <div class="meta-title">Итог</div>
+          <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:13px;">
+            <span>файл: <b>${esc(res.fileName || "—")}</b></span>
+            <span>добавлено: <b>${res.added.length}</b></span>
+            <span>заменено: <b>${res.replaced.length}</b></span>
+            <span>переименовано: <b>${res.renamed.length}</b></span>
+            <span>пропущено: <b>${res.skipped.length}</b></span>
+            <span>невалидных: <b>${res.invalid.length}</b></span>
+          </div>
+          ${saveStatus}
+          ${details}
+        </div>
+      </div>
+    `;
+  },
+
+  _tplImportUndo() {
+    if (!this._lastTemplateImportSnapshot) return;
+    if (!confirm("Отменить последнюю загрузку шаблонов? База в редакторе вернётся к состоянию до загрузки (до сохранения на диск не забывайте: откат меняет редактор, но не отменяет уже отправленный POST).")) return;
+    this.manifest._templates = this._lastTemplateImportSnapshot;
+    this._lastTemplateImportSnapshot = null;
+    this.markDirty();
+    this._tplImportResult = null;
+    this.currentView = null;
+    this.currentTab = "templates";
+    this.renderContent();
   },
 };

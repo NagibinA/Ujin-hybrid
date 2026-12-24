@@ -115,7 +115,7 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
   <li><code>state_class</code> — <code>MEASUREMENT</code> (текущее значение: температура, RSSI, яркость), <code>TOTAL</code>/<code>TOTAL_INCREASING</code> (счётчики: энергия, вода).</li>
   <li><code>value_map</code> — словарь «значение → подпись». Пример <code>SYS_MODE</code>: 0 → «Антизамерзание», 1 → «Автоматический», 2 → «Ручной». Пример <code>BTN_C1</code>: 1 → «1 нажатие», …, 128 → «Более 4 нажатий».</li>
   <li><code>options</code> — варианты для <code>select</code>. Пример <code>TPS1</code>: 0 — «Не использовать», 1 — «Стандартный», 2 — «Проходной», 3 — «Без фиксации замыкающий», 4 — «Без фиксации размыкающий». Пример <code>LEDSTAT_ON</code>: числовые коды цвета (4294967295 → «Белый», 4294901760 → «Красный», 4278190080 → «Выключен»).</li>
-  <li><code>features</code> — для <code>climate</code>: target/current/mode/preset (см. <code>THERMOSTAT</code>).</li>
+  <li><code>features</code> — для <code>climate</code>: target/current/mode/preset, а также лимиты (<code>min_temp</code>, <code>max_temp</code>, <code>temperature_step</code>, <code>*_signal</code>) и обратная связь <code>action_signal</code>/<code>action_on</code>/<code>action_off</code> (см. <code>THERMOSTAT</code> и <code>climate.py</code>).</li>
   <li><code>min</code>/<code>max</code>/<code>step</code> — диапазон для <code>number</code>. Примеры: <code>HYST</code> 0–10 шаг 0.5; <code>LED_BRIGHT</code> 0–50; <code>BR_LCD</code> 0–100; <code>COFF_TERM</code> от −50 до 50 (коррекция температуры может быть отрицательной); <code>PIR_SEN</code> 0–100 (чувствительность PIR).</li>
 </ul>
 
@@ -229,6 +229,20 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
   <li><code>value_map</code> — числовые коды превращаются в подписи. Пример <code>SYS_MODE</code> выше; <code>BTN_C1</code> превращает счётчик нажатий в понятное «2 нажатия».</li>
   <li><code>options</code> — только для <code>select</code>: список значений в выпадающем меню. <code>LEDSTAT_ON</code>/<code>LEDSTAT_OFF</code> — цвет индикатора при включении/выключении, <code>RING_SENSE</code> — громкость зуммера (1 — высокая, 2 — средняя, 7 — низкая; в <code>RING_SENSE_ALT</code> низкая = 3 — значения у моделей различаются).</li>
   <li><code>min</code>/<code>max</code>/<code>step</code> — только для <code>number</code>: ползунок ограничен диапазоном. Без них HA берёт значения по умолчанию платформы.</li>
+</ul>
+
+<h3>Экспорт и импорт шаблонов</h3>
+<p>В шапке блока «Шаблоны» рядом с «создать шаблон» есть кнопки <b>«экспорт»</b> и <b>«импорт»</b>. Обмен касается только шаблонов (<code>_templates</code>), устройства и их версии не затрагиваются — для них есть резервные копии.</p>
+<ul>
+  <li><b>Экспорт</b>: диалог с выбором «Все шаблоны» или «Только выбранные» (чекбоксы, «выбрать все» / «снять выделение»). Файл формата
+    <code>{"ujin_templates": 1, "exported_at": "...", "templates": {...}}</code>, имя <code>ujin-templates-YYYY-MM-DD.json</code>
+    (для подмножества — <code>...-part.json</code>). Экспорт не изменяет базу.</li>
+  <li><b>Импорт</b>: выбор JSON-файла (до 5 МБ), проверка формата (<code>ujin_templates</code>), валидация записей (ключ, <code>type</code> в <code>TYPES</code> и <code>TYPE_TO_DOMAIN</code>,
+    <code>features</code> — объект или массив, <code>value_map</code> — объект, <code>options</code> — массив объектов), предпросмотр с бейджами
+    «новый» / «заменит» / «→ переименование» / «пропуск» / «невалиден».</li>
+  <li>Стратегия для конфликтов по ключу: <b>Пропустить</b> (по умолчанию), <b>Заменить</b>, <b>Переименовать</b> (суффикс <code>-import</code>, затем <code>-import-2</code>, …).</li>
+  <li>После применения — итог (добавлено/заменено/переименовано/пропущено/невалидных) и кнопка <b>«Отменить импорт»</b> (возвращает <code>_templates</code> к снимку до импорта, пока манифест не сохранён/не перезагружен).</li>
+  <li>Неизвестные поля записи не ошибка — сохраняются как есть (совместимость). Сигналы не валидируются: шаблон можно импортировать до появления устройства с таким сигналом.</li>
 </ul>
 
 <h3>Примеры из базы устройств</h3>
@@ -493,12 +507,21 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
     ],
     "preset_signal": "treg-type",
     "preset": [
-      { "value": 1, "name": "Воздух" },
+      { "value": 1, "name": "Воздух", "min_temp": 18, "max_temp": 30, "temperature_step": 0.5 },
       { "value": 2, "name": "Пол" }
-    ]
+    ],
+    "min_temp": 5,
+    "max_temp": 40,
+    "temperature_step": 1,
+    "min_temp_signal": "tmn2",
+    "max_temp_signal": "tmxs2",
+    "temperature_step_signal": "tstep",
+    "action_signal": "rele-t",
+    "action_on": "heating",
+    "action_off": "idle"
   }
 }</pre>
-  <div class="ex-result">Результат: карточка климата: целевая температура по <code>treg</code>, текущая — воздух или пол (выбор датчика через пресеты по <code>treg-type</code>), режимы «Выключено/Обогрев». Упрощённый вариант — <code>THERMOSTAT_SIMPLE</code> на <code>treg-air</code> только с <code>target_temperature</code> (термоголовка <code>zgb_thermostat_h368</code>).</div>
+  <div class="ex-result">Результат: карточка климата: целевая температура по <code>treg</code>, текущая — воздух или пол (выбор датчика через пресеты по <code>treg-type</code>), режимы «Выключено/Обогрев». Лимиты температуры можно задать статически (<code>min_temp</code>/<code>max_temp</code>/<code>temperature_step</code>), по сигналам (<code>*_signal</code>) или для каждого пресета отдельно; <code>action_signal</code> (при наличии) даёт обратную связь для <code>hvac_action</code>, иначе действие оценивается по разнице текущей и целевой температуры.</div>
 </div>
 
 <div class="ex">

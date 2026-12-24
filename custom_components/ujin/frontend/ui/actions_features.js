@@ -15,11 +15,46 @@ export const featureActions = {
     else this.renderDevices();
   },
 
+  _parseFeatureNumber(value) {
+    if (value === undefined || value === null) return undefined;
+    const trimmed = String(value).trim();
+    if (trimmed === "") return undefined;
+    const n = Number(trimmed);
+    return isNaN(n) ? trimmed : n;
+  },
+
   updateFeatureField(refName, devKey, containerType, versionId, section, index, field, value) {
     const obj = this._featureTarget(refName, devKey, containerType, versionId, section, index);
     if (!obj) return;
     if (!obj.features || typeof obj.features !== "object" || Array.isArray(obj.features)) obj.features = {};
     obj.features[field] = value;
+    this.markDirty();
+  },
+
+  updateFeatureNumber(refName, devKey, containerType, versionId, section, index, field, value) {
+    const obj = this._featureTarget(refName, devKey, containerType, versionId, section, index);
+    if (!obj) return;
+    if (!obj.features || typeof obj.features !== "object" || Array.isArray(obj.features)) obj.features = {};
+    const parsed = this._parseFeatureNumber(value);
+    if (parsed === undefined) {
+      delete obj.features[field];
+    } else {
+      obj.features[field] = parsed;
+    }
+    this.markDirty();
+  },
+
+  updateFeaturePresetNumber(refName, devKey, containerType, versionId, section, index, presetIdx, field, value) {
+    const obj = this._featureTarget(refName, devKey, containerType, versionId, section, index);
+    if (!obj || !obj.features || !Array.isArray(obj.features.preset)) return;
+    const p = obj.features.preset[presetIdx];
+    if (!p) return;
+    const parsed = this._parseFeatureNumber(value);
+    if (parsed === undefined) {
+      delete p[field];
+    } else {
+      p[field] = parsed;
+    }
     this.markDirty();
   },
 

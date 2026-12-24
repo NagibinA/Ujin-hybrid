@@ -37,6 +37,22 @@ export function renderClimateFeatures(host, devKey, containerType, versionId, se
   const modeList = Array.isArray(f.mode) ? f.mode : [];
   const presetList = Array.isArray(f.preset) ? f.preset : [];
 
+  const numField = (label, field) => `
+    <div class="field">
+      <label>${esc(label)}</label>
+      <input type="text" value="${esc(f[field] ?? "")}"
+        onchange="this.getRootNode().host.updateFeatureNumber(${callArgs}, '${field}', this.value)">
+    </div>
+  `;
+
+  const strField = (label, field) => `
+    <div class="field">
+      <label>${esc(label)}</label>
+      <input type="text" value="${esc(f[field] ?? "")}"
+        onchange="this.getRootNode().host.updateFeatureField(${callArgs}, '${field}', this.value)">
+    </div>
+  `;
+
   let html = `
     <div class="field">
       <label>target</label>
@@ -53,6 +69,21 @@ export function renderClimateFeatures(host, devKey, containerType, versionId, se
       <input type="text" value="${esc(f.preset_signal || "")}"
         onchange="this.getRootNode().host.updateFeatureField(${callArgs}, 'preset_signal', this.value)">
     </div>
+
+    ${numField("min_temp", "min_temp")}
+    ${numField("max_temp", "max_temp")}
+    ${numField("temperature_step", "temperature_step")}
+    ${strField("min_temp_signal", "min_temp_signal")}
+    ${strField("max_temp_signal", "max_temp_signal")}
+    ${strField("temperature_step_signal", "temperature_step_signal")}
+
+    <div class="field">
+      <label>action_signal</label>
+      <input type="text" value="${esc(f.action_signal || "")}"
+        onchange="this.getRootNode().host.updateFeatureField(${callArgs}, 'action_signal', this.value)">
+    </div>
+    ${strField("action_on", "action_on")}
+    ${strField("action_off", "action_off")}
 
     <div class="field" style="flex-direction:column;align-items:flex-start;">
       <label>current</label>
@@ -110,11 +141,17 @@ export function renderClimateFeatures(host, devKey, containerType, versionId, se
       <label>preset</label>
       <div style="width:100%;">
         ${presetList.map((p, i) => `
-          <div class="kv-row">
+          <div class="kv-row" style="flex-wrap:wrap;">
             <input class="kv-key" type="text" value="${esc(p.value ?? "")}" placeholder="value"
               onchange="this.getRootNode().host.updateFeaturePresetField(${callArgs}, ${i}, 'value', this.value)">
             <input class="kv-val" type="text" value="${esc(p.name || "")}" placeholder="name"
               onchange="this.getRootNode().host.updateFeaturePresetField(${callArgs}, ${i}, 'name', this.value)">
+            <input class="kv-val" type="text" value="${esc(p.min_temp ?? "")}" placeholder="min_temp"
+              onchange="this.getRootNode().host.updateFeaturePresetNumber(${callArgs}, ${i}, 'min_temp', this.value)">
+            <input class="kv-val" type="text" value="${esc(p.max_temp ?? "")}" placeholder="max_temp"
+              onchange="this.getRootNode().host.updateFeaturePresetNumber(${callArgs}, ${i}, 'max_temp', this.value)">
+            <input class="kv-val" type="text" value="${esc(p.temperature_step ?? "")}" placeholder="temperature_step"
+              onchange="this.getRootNode().host.updateFeaturePresetNumber(${callArgs}, ${i}, 'temperature_step', this.value)">
             <button class="small danger"
               onclick="this.getRootNode().host.deleteFeaturePreset(${callArgs}, ${i})">✕</button>
           </div>
