@@ -55,6 +55,10 @@ class UjinEditorPanel extends HTMLElement {
     this._importList = [];
     this._importParsed = null;
     this._iconPollTimer = null;
+    this._tplExport = null;
+    this._tplImport = null;
+    this._tplImportResult = null;
+    this._lastTemplateImportSnapshot = null;
   }
 
   set hass(hass) {
@@ -477,6 +481,24 @@ class UjinEditorPanel extends HTMLElement {
       this.openBackups();
       return;
     }
+    if (this.currentView === "template-export") {
+      div.innerHTML = this.renderTemplateExportPage();
+      this._bindTemplateExportPage();
+      return;
+    }
+    if (this.currentView === "template-import") {
+      div.innerHTML = this.renderTemplateImportPage();
+      this._bindTemplateImportPage();
+      return;
+    }
+    if (this.currentView === "template-import-preview") {
+      div.innerHTML = this.renderTemplateImportPreviewPage();
+      return;
+    }
+    if (this.currentView === "template-import-result") {
+      div.innerHTML = this.renderTemplateImportResultPage();
+      return;
+    }
     if (this.currentView === "add-entity") {
       div.innerHTML = this.renderAddEntityMenuPage();
       return;
@@ -579,10 +601,25 @@ class UjinEditorPanel extends HTMLElement {
     try {
       await this._hass.callApi("POST", "ujin/manifest", this.manifest);
       await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
+      this._lastTemplateImportSnapshot = null;
       this._setStatus("✓", "ok");
     } catch (err) {
       this._setStatus("✕", "err");
       console.error("Ошибка сохранения:", err);
+    }
+  }
+
+  async saveManifestOnly() {
+    if (!this.manifest) { this._setStatus("✕", "err"); return false; }
+    this._setStatus("…", "loading");
+    try {
+      await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      this._setStatus("✓", "ok");
+      return true;
+    } catch (err) {
+      this._setStatus("✕", "err");
+      console.error("Ошибка сохранения манифеста:", err);
+      return false;
     }
   }
 
