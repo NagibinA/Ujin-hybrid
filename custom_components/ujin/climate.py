@@ -96,6 +96,46 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
 
         self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
 
+        # Статические лимиты из features (необязательные)
+        min_temp = _as_float(self._features.get("min_temp"))
+        max_temp = _as_float(self._features.get("max_temp"))
+        step = _as_float(self._features.get("temperature_step"))
+        if min_temp is not None:
+            self._attr_min_temp = min_temp
+        if max_temp is not None:
+            self._attr_max_temp = max_temp
+        if step is not None:
+            self._attr_target_temperature_step = step
+
+        # Сигнальные лимиты (необязательные)
+        self._min_temp_signal = self._features.get("min_temp_signal")
+        self._max_temp_signal = self._features.get("max_temp_signal")
+        self._step_signal = self._features.get("temperature_step_signal")
+
+        # Лимиты по пресетам (необязательные, любое подмножество полей)
+        self._preset_limits: dict[str, dict] = {}
+        for p in self._preset_map:
+            name = p.get("name")
+            if not name:
+                continue
+            lim = {}
+            mn = _as_float(p.get("min_temp"))
+            mx = _as_float(p.get("max_temp"))
+            st = _as_float(p.get("temperature_step"))
+            if mn is not None:
+                lim["min"] = mn
+            if mx is not None:
+                lim["max"] = mx
+            if st is not None:
+                lim["step"] = st
+            if lim:
+                self._preset_limits[name] = lim
+
+        # Сигнал обратной связи для hvac_action (необязательный)
+        self._action_signal = self._features.get("action_signal")
+        self._action_on = self._features.get("action_on", "heating")
+        self._action_off = self._features.get("action_off", "idle")
+
     def _current_signal(self) -> str | None:
         preset = self.preset_mode
         if preset and self._preset_map and self._current_signals:
@@ -105,6 +145,53 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
         if self._current_signals:
             return self._current_signals[0]
         return None
+
+    def _active_preset_limits(self) -> dict | None:
+        preset = self.preset_mode
+        if preset:
+            return self._preset_limits.get(preset)
+        return None
+
+    @property
+    def min_temp(self) -> float:
+        lim = self._active_preset_limits()
+        if lim and "min" in lim:
+            mx = self.max_temp
+            if mx is None or lim["min"] < mx:
+                return lim["min"]
+        if self._min_temp_signal:
+            val = _as_float(self._signals.get(self._min_temp_signal))
+            if val is not None:
+                mx = self.max_temp
+                if mx is None or val < mx:
+                    return val
+        return super().min_temp
+
+    @property
+    def max_temp(self) -> float:
+        lim = self._active_preset_limits()
+        if lim and "max" in lim:
+            mn = self.min_temp
+            if mn is None or lim["max"] > mn:
+                return lim["max"]
+        if self._max_temp_signal:
+            val = _as_float(self._signals.get(self._max_temp_signal))
+            if val is not None:
+                mn = self.min_temp
+                if mn is None or val > mn:
+                    return val
+        return super().max_temp
+
+    @property
+    def target_temperature_step(self) -> float | None:
+        lim = self._active_preset_limits()
+        if lim and "step" in lim:
+            return lim["step"]
+        if self._step_signal:
+            val = _as_float(self._signals.get(self._step_signal))
+            if val is not None and val > 0:
+                return val
+        return self._attr_target_temperature_step
 
     @property
     def hvac_mode(self) -> HVACMode | None:
@@ -164,10 +251,25 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
     def hvac_action(self) -> HVACAction | None:
         if self.hvac_mode == HVACMode.OFF:
             return HVACAction.OFF
-        relay = self._signals.get("rele-t")
-        if relay is not None:
-            return HVACAction.HEATING if value_is_on(relay) else HVACAction.IDLE
-        return None
+        if self._action_signal:
+            relay = self._signals.get(self._action_signal)
+            if relay is None:
+                return None
+            try:
+                on_action = HVACAction(self._action_on)
+            except ValueError:
+                on_action = HVACAction.HEATING
+            try:
+                off_action = HVACAction(self._action_off)
+            except ValueError:
+                off_action = HVACAction.IDLE
+            return on_action if value_is_on(relay) else off_action
+        # Сигнала обратной связи нет — оцениваем по разнице температур
+        current = self.native_current_temperature
+        target = self.native_target_temperature
+        if current is None or target is None:
+            return None
+        return HVACAction.HEATING if current < target - 0.3 else HVACAction.IDLE
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)

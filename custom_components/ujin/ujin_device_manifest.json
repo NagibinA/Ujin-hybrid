@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.2",
+    "manifest_version": "4.3",
     "created": "2026-12-22",
-    "integration_version": "4.10.2"
+    "integration_version": "4.10.3"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -1042,7 +1042,8 @@
             "value": 2,
             "name": "Пол"
           }
-        ]
+        ],
+        "action_signal": "rele-t"
       }
     },
     "THERMOSTAT_SIMPLE": {
