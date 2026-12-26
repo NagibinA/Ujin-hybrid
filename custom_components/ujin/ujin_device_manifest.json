@@ -1,8 +1,8 @@
 {
   "_meta": {
     "manifest_version": "4.3",
-    "created": "2026-12-22",
-    "integration_version": "4.10.3"
+    "created": "2026-12-26",
+    "integration_version": "4.10.4"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -980,11 +980,11 @@
       "options": [
         {
           "value": 1,
-          "label": "Очень низкая"
+          "label": "Очень высокая"
         },
         {
           "value": 25,
-          "label": "Низкая"
+          "label": "Высокая"
         },
         {
           "value": 50,
@@ -992,11 +992,11 @@
         },
         {
           "value": 75,
-          "label": "Высокая"
+          "label": "Низкая"
         },
         {
           "value": 100,
-          "label": "Очень высокая"
+          "label": "Очень низкая"
         }
       ]
     },
@@ -1256,6 +1256,13 @@
       "signal": "rssi-sen",
       "name": "Уровень сигнала датчика",
       "category": "diagnostic"
+    },
+    "UPDATE_AVAILABLE": {
+      "type": "binary_sensor",
+      "signal": "update",
+      "name": "Firmware update available",
+      "category": "diagnostic",
+      "device_class": "UPDATE"
     }
   },
   "sensor_rf": {
@@ -1285,7 +1292,8 @@
       ],
       "binary_sensors": [
         "IN1",
-        "IN2"
+        "IN2",
+        "UPDATE_AVAILABLE"
       ]
     },
     "versions": {
@@ -1324,14 +1332,17 @@
         "EN_BZ",
         "KID_BL",
         "BPS",
-        "WET_CLEAN"
+        "WET_CLEAN",
+        "CAPT_IR_RAW"
       ],
       "binary_sensors": [
         "PUSH_T1",
         "PUSH_T2",
         "PIR",
         "PUSH_TIME1",
-        "PUSH_TIME2"
+        "PUSH_TIME2",
+        "UPDATE_AVAILABLE",
+        "LEAK_ALARM"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -1340,10 +1351,12 @@
         "LUX",
         "PUSH_W2",
         "PUSH_W1",
-        "NOISE_DB"
+        "NOISE_DB",
+        "PIR_TIME"
       ],
       "numbers": [
-        "LED_BRIGHT"
+        "LED_BRIGHT",
+        "COFF_TERM"
       ],
       "lights": [
         "LAMP_A1",
@@ -1397,7 +1410,9 @@
       "binary_sensors": [
         "PUSH_T1",
         "PUSH_T2",
-        "PIR"
+        "PIR",
+        "PUSH_TIME1",
+        "PUSH_TIME2"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -1407,7 +1422,8 @@
         "CO2",
         "TVOC",
         "AIR_PRESSURE",
-        "AIR_IAQ"
+        "AIR_IAQ",
+        "PIR_TIME"
       ],
       "numbers": [
         "LED_BRIGHT"
@@ -1457,7 +1473,8 @@
       ],
       "binary_sensors": [
         "LEAK_ALARM",
-        "LEAK_INT"
+        "LEAK_INT",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
         "RSSI",
@@ -1487,26 +1504,32 @@
       "switches": [
         "KID_BL",
         "RELE_INV",
-        "CAPT_IR_RAW"
+        "CAPT_IR_RAW",
+        "EN_MIC"
       ],
       "sensors": [
         "TERM",
         "TERM_SEX",
         "BRD_TERM",
         "RSSI",
-        "TREG_ERR"
+        "TREG_ERR",
+        "LUX"
       ],
       "numbers": [
         "BR_LCD",
         "HYST",
         "TMXS2",
-        "TMN2"
+        "TMN2",
+        "COFF_TERM"
       ],
       "climate": [
         "THERMOSTAT"
       ],
       "buttons": [
         "RESET"
+      ],
+      "binary_sensors": [
+        "UPDATE_AVAILABLE"
       ]
     },
     "versions": {},
@@ -1647,7 +1670,8 @@
     "model": "int_switch_m4",
     "base": {
       "switches": [
-        "RELE1"
+        "RELE1",
+        "IN1_INV"
       ],
       "binary_sensors": [
         "IN1_SIMPLE"
@@ -1781,10 +1805,14 @@
         "KID_BL",
         "LED_ADPT",
         "EN_ARM",
-        "BT_DBL"
+        "BT_DBL",
+        "REG_DMX_A1",
+        "REG_DMX_A2",
+        "CAPT_IR_RAW"
       ],
       "binary_sensors": [
-        "PIR"
+        "PIR",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
         "TERM_NO_ENABLE",
@@ -1793,7 +1821,8 @@
         "RSSI_ALT",
         "TVOC_PPB",
         "CO2_PPM",
-        "PIR_TIME"
+        "PIR_TIME",
+        "BRD_TERM"
       ],
       "lights": [
         "LAMP_A1",
@@ -1807,6 +1836,9 @@
       "selects": [
         "LEDSTAT_ON",
         "LEDSTAT_OFF"
+      ],
+      "buttons": [
+        "RESET"
       ]
     },
     "versions": {}
@@ -1914,7 +1946,8 @@
         "RSSI",
         "TERM",
         "HUM",
-        "TREG_ERR"
+        "TREG_ERR",
+        "TERM_SEX"
       ],
       "numbers": [
         "LED_BRIGHT",

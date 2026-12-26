@@ -288,11 +288,7 @@ class UjinHub:
     async def async_send_virtual_changes(
         self, serial: int, changes: dict[str, Any]
     ) -> None:
-        """Команда дочернему ZigBee-модулю через контроллера.
-
-        Формат: id = serial дочернего, token = токен родителя (контроллера),
-        отправка на IP/порт контроллера.
-        """
+        """Экспериментально: команда дочернему ZigBee-модулю через контроллера."""
         if self.transport is None:
             raise HomeAssistantError("UJIN local transport is not available")
 
@@ -322,7 +318,7 @@ class UjinHub:
             payload, (controller.ip_address, controller.management_port)
         )
         _LOGGER.debug(
-            "UJIN command to child %s via controller %s (%s:%s): %s",
+            "UJIN experimental command to child %s via controller %s (%s:%s): %s",
             serial, ctrl_serial, controller.ip_address,
             controller.management_port, changes,
         )
@@ -511,47 +507,64 @@ class UjinHub:
             return
 
         for m in modules:
-            mod_id, mod_m = m["id"], m["m"]
+            mod_id = m.get("id")
+            mod_m = m.get("m")
             try:
-                model = get_module_model(mod_m)
+                self._refresh_one_module(device, mod_id, mod_m)
             except Exception as err:  # noqa: BLE001
-                _LOGGER.warning("UJIN: get_module_model(%s) failed: %s", mod_m, err)
-                model = None
+                # Изоляция per-module: ошибка одного модуля не должна прерывать
+                # обработку остальных и не должна стирать старое значение
+                # device.module_models[mod_id] — иначе телеметрия мигает
+                # «недоступно» на один неудачный пакет.
+                _LOGGER.warning(
+                    "UJIN: refresh_bindings module failed (controller=%s, module=%s, m=%s): %s",
+                    device.serial, mod_id, mod_m, err,
+                )
 
-            if not model:
-                self._remember_unknown_module(device, mod_id, mod_m)
-                _LOGGER.debug(
-                    "UJIN: module sn=%s (m=%s) unknown to manifest, skipped",
-                    mod_id, mod_m,
-                )
-                continue
+    def _refresh_one_module(self, device: UjinDevice, mod_id: int, mod_m: int) -> None:
+        try:
+            model = get_module_model(mod_m)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning(
+                "UJIN: get_module_model(%s) failed (controller=%s, module=%s): %s",
+                mod_m, device.serial, mod_id, err,
+            )
+            model = None
 
-            device.module_models[mod_id] = mod_m
-            self._resolve_unknown_module(device, mod_id)
+        if not model:
+            self._remember_unknown_module(device, mod_id, mod_m)
+            _LOGGER.debug(
+                "UJIN: module sn=%s (m=%s) unknown to manifest, skipped",
+                mod_id, mod_m,
+            )
+            return
 
-            existing = self.devices.get(mod_id)
-            if existing is None:
-                self.devices[mod_id] = UjinDevice(
-                    serial=mod_id,
-                    model=model,
-                    ip_address="",
-                    is_virtual=True,
-                )
-                _LOGGER.info(
-                    "UJIN: created virtual sensor sn=%s (m=%s, model=%s) from controller %s",
-                    mod_id, mod_m, model, device.serial,
-                )
-                async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
-            elif existing.is_virtual and (
-                existing.model in (None, "", "UJIN sensor")
-                or str(existing.model).startswith("ujin-module-m")
-            ):
-                existing.model = model
-                _LOGGER.info(
-                    "UJIN: updated model for sn=%s to %s (from ext_mod)",
-                    mod_id, model,
-                )
-                async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
+        device.module_models[mod_id] = mod_m
+        self._resolve_unknown_module(device, mod_id)
+
+        existing = self.devices.get(mod_id)
+        if existing is None:
+            self.devices[mod_id] = UjinDevice(
+                serial=mod_id,
+                model=model,
+                ip_address="",
+                is_virtual=True,
+            )
+            _LOGGER.info(
+                "UJIN: created virtual sensor sn=%s (m=%s, model=%s) from controller %s",
+                mod_id, mod_m, model, device.serial,
+            )
+            async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
+        elif existing.is_virtual and (
+            existing.model in (None, "", "UJIN sensor")
+            or str(existing.model).startswith("ujin-module-m")
+        ):
+            existing.model = model
+            _LOGGER.info(
+                "UJIN: updated model for sn=%s to %s (from ext_mod)",
+                mod_id, model,
+            )
+            async_dispatcher_send(self.hass, SIGNAL_DEVICE_ADDED, mod_id)
 
     def _create_virtual_sensor(self, sn: int, controller: UjinDevice) -> UjinDevice | None:
         code = controller.module_models.get(sn)

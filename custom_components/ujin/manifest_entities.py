@@ -24,6 +24,9 @@ _MERGE_SECTIONS = (
     "switches", "binary_sensors", "sensors", "meters",
     "numbers", "lights", "valves", "climate", "buttons", "selects",
 )
+# unclear — только для совместимости при чтении старых файлов (плоский формат
+# и старые манифесты, где секция ещё встречается). В сборку не попадает
+# (_MERGE_SECTIONS её не содержит), при сохранении удаляется strip_empty_sections.
 _ALL_SECTIONS = _MERGE_SECTIONS + ("texts", "covers", "unclear")
 
 _KIND_DOMAIN = {
@@ -66,6 +69,43 @@ _TYPE_TO_SECTION = {
     "select": "selects",
 }
 
+_DEVICE_CLASSES_BY_TYPE: dict[str, frozenset[str]] = {
+    "sensor": frozenset({
+        "apparent_power", "aqi", "area", "atmospheric_pressure", "battery",
+        "blood_glucose_concentration", "carbon_dioxide", "carbon_monoxide",
+        "conductivity", "current", "data_rate", "data_size", "date", "distance",
+        "duration", "energy", "energy_storage", "enum", "frequency", "gas",
+        "humidity", "illuminance", "irradiance", "moisture", "monetary",
+        "nitrogen_dioxide", "nitrogen_monoxide", "nitrous_oxide", "ozone",
+        "pm1", "pm10", "pm25", "power", "power_factor", "precipitation",
+        "precipitation_intensity", "pressure", "reactive_energy",
+        "reactive_power", "signal_strength", "sound_pressure", "speed",
+        "sulphur_dioxide", "temperature", "timestamp",
+        "volatile_organic_compounds", "volatile_organic_compounds_parts",
+        "voltage", "volume", "volume_flow_rate", "volume_storage", "water",
+        "weight", "wind_direction", "wind_speed",
+    }),
+    "meter": frozenset({
+        "apparent_power", "area", "atmospheric_pressure", "battery",
+        "carbon_dioxide", "carbon_monoxide", "conductivity", "current",
+        "data_rate", "data_size", "distance", "duration", "energy",
+        "energy_storage", "frequency", "gas", "humidity", "illuminance",
+        "irradiance", "moisture", "monetary", "power", "power_factor",
+        "precipitation", "precipitation_intensity", "pressure",
+        "reactive_energy", "reactive_power", "signal_strength",
+        "sound_pressure", "speed", "temperature", "voltage", "volume",
+        "volume_flow_rate", "volume_storage", "water", "weight",
+        "wind_direction", "wind_speed",
+    }),
+    "binary": frozenset({
+        "battery", "battery_charging", "cold", "connectivity", "door",
+        "garage_door", "gas", "heat", "light", "lock", "moisture", "motion",
+        "moving", "occupancy", "opening", "plug", "power", "presence",
+        "problem", "running", "safety", "smoke", "sound", "tamper", "update",
+        "vibration", "window",
+    }),
+}
+
 _SERVICE_BASES = (
     "ip", "transport", "connectivity", "diagnostics", "rele_t_heat", "status",
 )
@@ -85,6 +125,51 @@ def _is_service_entity(base: str) -> bool:
     if base.startswith("ujin_"):
         return True
     return base in _SERVICE_BASES or base.endswith(_SERVICE_SUFFIXES)
+
+
+def _allowed_device_classes(kind: str) -> frozenset[str]:
+    if kind in ("sensor", "meter"):
+        return _DEVICE_CLASSES_BY_TYPE["sensor" if kind == "sensor" else "meter"]
+    if kind in ("binary", "binary_sensor"):
+        return _DEVICE_CLASSES_BY_TYPE["binary"]
+    return frozenset()
+
+
+def _validate_device_class(dev_id: str, signal: str, kind: str, dev_class: Any) -> str | None:
+    if dev_class is None or dev_class == "":
+        return None
+    dc = str(dev_class).strip().lower()
+    if not dc:
+        return None
+    allowed = _allowed_device_classes(kind)
+    if not allowed:
+        _LOGGER.warning(
+            "UJIN %s/%s: device_class %r не применим к типу %s — сброшен в None",
+            dev_id, signal, dev_class, kind,
+        )
+        return None
+    if dc not in allowed:
+        _LOGGER.warning(
+            "UJIN %s/%s: device_class %r не входит в допустимые для %s — сброшен в None",
+            dev_id, signal, dev_class, kind,
+        )
+        return None
+    return dc
+
+
+def _signal_is_zero_or_missing(val: Any) -> bool:
+    """True, если сигнал-условие отсутствует или равен нулю."""
+    if val is None:
+        return True
+    if isinstance(val, (int, float)):
+        return int(val) == 0
+    try:
+        return int(val) == 0
+    except (TypeError, ValueError):
+        s = str(val).strip().lower()
+        if s in ("0", "", "false", "off", "no"):
+            return True
+        return False
 
 
 def _merge_section_by_signal(
@@ -117,14 +202,6 @@ def _merge_section_by_signal(
 
 
 def strip_empty_sections(data: dict[str, Any]) -> dict[str, Any]:
-    """Чистит базу устройств при сохранении.
-
-    - Секция unclear удаляется ВСЕГДА (независимо от содержимого):
-      она устарела, её роль теперь выполняет флаг disabled.
-    - Пустые секции (включая texts, covers) удаляются: пустой список и
-      отсутствие секции для сборки равнозначны.
-    Изменяет data на месте и возвращает её же.
-    """
     if not isinstance(data, dict):
         return data
     for key, body in data.items():
@@ -346,7 +423,7 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
         enabled_by = desc.get("enabled_by")
         if enabled_by:
             val = dev.get("signals", {}).get(enabled_by)
-            if val is None or int(val) == 0:
+            if _signal_is_zero_or_missing(val):
                 continue
 
         signal = desc["signal"]
@@ -356,6 +433,8 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             uid = f"{uid}_sensor"
         elif kind == "light":
             uid = f"{uid}_light"
+
+        safe_dc = _validate_device_class(dev_id, signal, kind, desc.get("device_class"))
 
         out.append(ManifestSpec(
             signal=signal,
@@ -367,7 +446,7 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             inverted_by=desc.get("inverted_by"),
             enabled_by=enabled_by,
             cloud=desc.get("cloud", False),
-            device_class=desc.get("device_class"),
+            device_class=safe_dc,
             unit=desc.get("unit"),
             icon=desc.get("icon"),
             state_class=desc.get("state_class"),

@@ -1,3 +1,4 @@
+# binary_sensor.py
 """Binary sensor platform for Ujin Smart Home."""
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ async def async_setup_entry(
         if spec.reset_after is not None:
             return UjinManifestPulse(coordinator, dev, hub, entry_id, spec)
         dev_class = (
-            getattr(BinarySensorDeviceClass, spec.device_class)
+            getattr(BinarySensorDeviceClass, spec.device_class, None)
             if spec.device_class else None
         )
         return UjinManifestInput(

@@ -422,5 +422,14 @@
     "category": "main",
     "name": "Звук при старте",
     "description": "Звуковой сигнал при старте"
+  },
+  "update": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "update",
+    "description": "Firmware update available"
   }
 }
