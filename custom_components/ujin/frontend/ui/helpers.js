@@ -132,3 +132,10 @@ export function mergedFields(baseFields, item) {
   }
   return Array.from(out);
 }
+
+export function templateCategoryError(type, category) {
+  if ((type || "") === "sensor" && (category || "") === "config") {
+    return `Сенсор нельзя сделать конфигурационной сущностью (category: config). Сенсор может быть основным (main) или диагностическим (diagnostic).`;
+  }
+  return "";
+}

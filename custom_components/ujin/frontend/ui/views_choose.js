@@ -1,10 +1,25 @@
 // ui/views_choose.js
-import { esc, renderSelect } from "./helpers.js";
+import { esc, renderSelect, templateCategoryError } from "./helpers.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
   "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
 ];
+
+const SECTION_TO_TYPE = {
+  sensors: "sensor",
+  binary_sensors: "binary_sensor",
+  switches: "switch",
+  numbers: "number",
+  selects: "select",
+  buttons: "button",
+  lights: "light",
+  valves: "valve",
+  climate: "climate",
+  texts: "text",
+  covers: "cover",
+  meters: "sensor",
+};
 
 export const chooseViews = {
   openChooseTemplate(devKey, containerType, versionId, section) {
@@ -68,10 +83,20 @@ export const chooseViews = {
   },
 
   _templateCategoryError(type, category) {
-    if ((type || "") === "sensor" && (category || "") === "config") {
-      return `Сенсор нельзя сделать конфигурационной сущностью (category: config). Сенсор может быть основным (main) или диагностическим (diagnostic).`;
-    }
-    return "";
+    return templateCategoryError(type, category);
+  },
+
+  _chooseAllowedType() {
+    const sec = this._choose ? this._choose.section : "";
+    return SECTION_TO_TYPE[sec] || "";
+  },
+
+  _templateMatchesSection(tpl, allowedType) {
+    if (!allowedType) return true;
+    const t = (tpl && tpl.type) || "";
+    if (t === allowedType) return true;
+    if (allowedType === "sensor" && (t === "meter" || t === "sensor")) return true;
+    return false;
   },
 
   _renderChooseTemplateRows() {
@@ -85,10 +110,13 @@ export const chooseViews = {
 
     const templates = this.manifest._templates || {};
     const q = (search || "").toLowerCase();
+    const allowedType = this._chooseAllowedType();
     const rows = [];
 
     for (const tplKey of Object.keys(templates).sort()) {
       const tpl = templates[tplKey] || {};
+      if (!this._templateMatchesSection(tpl, allowedType)) continue;
+
       const label = tpl.name || tpl.name_key || tplKey;
       const sig = tpl.signal || "";
       const type = tpl.type || "";
@@ -110,13 +138,16 @@ export const chooseViews = {
       `);
     }
 
-    return rows.length ? rows.join("") : `<div class="hint" style="padding:8px;">Нет подходящих шаблонов.</div>`;
+    return rows.length
+      ? rows.join("")
+      : `<div class="hint" style="padding:8px;">Нет подходящих шаблонов${allowedType ? ` (тип: ${esc(allowedType)})` : ""}.</div>`;
   },
 
   renderChooseTemplatePage() {
     if (!this._choose || !this.manifest) return "";
     const { devKey, versionId, section, forDevice } = this._choose;
     const dev = this.manifest[devKey];
+    const allowedType = this._chooseAllowedType();
 
     let targetHtml = "";
     if (forDevice && dev) {
@@ -135,6 +166,10 @@ export const chooseViews = {
     }
 
     const targetLabel = (versionId || "base") === "base" ? "base" : `версия ${versionId}`;
+    const typeHint = allowedType
+      ? `<div class="hint" style="margin-bottom:8px;">Показаны только шаблоны типа <b>${esc(allowedType)}</b> (для секции <b>${esc(section)}</b>).</div>`
+      : "";
+
     return `
       <div class="device-page">
         <div class="page-actions">
@@ -143,6 +178,7 @@ export const chooseViews = {
         </div>
         ${targetHtml}
         <div class="hint" style="margin-bottom:8px;">Устройство: <b>${esc(devKey)}</b> · цель: ${esc(targetLabel)}</div>
+        ${typeHint}
         <input class="search-input" type="text" placeholder="Поиск по ключу / signal / типу..."
           oninput="this.getRootNode().host._chooseTemplateSearchInput(this.value)">
         <div id="choose-template-list" class="list-scroll">

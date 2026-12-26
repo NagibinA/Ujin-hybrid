@@ -1,8 +1,8 @@
 // ui/views_import.js
-import { esc, renderSelect } from "./helpers.js";
+import { esc, renderSelect, templateCategoryError } from "./helpers.js";
 import { parseInboxFile, normalizeKey, uniqueTemplateKey } from "./import_parser.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
-import { TYPES, TYPE_TO_DOMAIN } from "./constants.js";
+import { TYPES, TYPE_TO_DOMAIN, isDeviceClassAllowed } from "./constants.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
@@ -817,21 +817,45 @@ export const importViews = {
       mode: "all",
       selected: new Set(),
       error: "",
+      search: "",
+      typeFilter: "",
     };
     this.currentView = "template-export";
     this.renderContent();
   },
 
-  _tplExportListScrollTop() {
+  _tplExportRenderList() {
     const el = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-list");
-    return el ? (el.scrollTop || 0) : 0;
+    if (!el) return;
+    const st = el.scrollTop || 0;
+    el.innerHTML = this._renderTplExportRows();
+    el.scrollTop = st;
+  },
+
+  _tplExportUpdateCounter() {
+    const cnt = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-count");
+    if (cnt && this._tplExport) cnt.textContent = String(this._tplExport.selected.size);
+    const btn = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-btn");
+    if (btn && this._tplExport) {
+      btn.disabled = this._tplExport.mode === "selected" && this._tplExport.selected.size === 0;
+    }
   },
 
   _tplExportRerenderKeepScroll() {
-    const st = this._tplExportListScrollTop();
-    this.renderContent();
-    const el = this.shadowRoot && this.shadowRoot.getElementById("tpl-export-list");
-    if (el) el.scrollTop = st;
+    this._tplExportRenderList();
+    this._tplExportUpdateCounter();
+  },
+
+  _tplExportSearchInput(value) {
+    if (!this._tplExport) return;
+    this._tplExport.search = value || "";
+    this._tplExportRerenderKeepScroll();
+  },
+
+  _tplExportTypeFilter(value) {
+    if (!this._tplExport) return;
+    this._tplExport.typeFilter = value || "";
+    this._tplExportRerenderKeepScroll();
   },
 
   _tplExportSetMode(mode) {
@@ -863,12 +887,27 @@ export const importViews = {
   _bindTemplateExportPage() {
   },
 
-  renderTemplateExportPage() {
+  _renderTplExportRows() {
     const ex = this._tplExport || { mode: "all", selected: new Set() };
     const templates = this.manifest._templates || {};
-    const keys = Object.keys(templates).sort();
+    const q = (ex.search || "").toLowerCase();
+    const tf = ex.typeFilter || "";
 
-    const rows = keys.map((key) => {
+    const keys = Object.keys(templates)
+      .filter((key) => {
+        const tpl = templates[key] || {};
+        if (tf && (tpl.type || "") !== tf) return false;
+        if (!q) return true;
+        const hay = `${key} ${tpl.signal || ""} ${tpl.type || ""} ${tpl.name || ""} ${tpl.name_key || ""}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .sort();
+
+    if (keys.length === 0) {
+      return `<div class="hint" style="padding:8px;">Нет подходящих шаблонов.</div>`;
+    }
+
+    return keys.map((key) => {
       const tpl = templates[key] || {};
       const usage = this._templateUsage(key).length;
       const checked = ex.selected.has(key);
@@ -881,17 +920,29 @@ export const importViews = {
           <span class="type">${typeBadge}<span class="badge usage">×${usage}</span></span>
         </div>
       `;
-    }).join("") || `<div class="hint" style="padding:8px;">Шаблонов нет.</div>`;
+    }).join("");
+  },
 
+  renderTemplateExportPage() {
+    const ex = this._tplExport || { mode: "all", selected: new Set(), search: "", typeFilter: "" };
+    const templates = this.manifest._templates || {};
+    const total = Object.keys(templates).length;
     const selectedCount = ex.selected.size;
     const canExportSelected = ex.mode === "all" || selectedCount > 0;
+
+    const typeOptions = ["", ...TYPES];
+    const typeSel = renderSelect(
+      typeOptions,
+      ex.typeFilter || "",
+      `this.getRootNode().host._tplExportTypeFilter(this.value)`
+    );
 
     return `
       <div class="device-page">
         <div class="page-actions">
           <button class="small" onclick="this.getRootNode().host.cancelView()">← Назад</button>
           <span class="page-title">Выгрузка шаблонов</span>
-          <button class="small primary" ${canExportSelected ? "" : "disabled"}
+          <button id="tpl-export-btn" class="small primary" ${canExportSelected ? "" : "disabled"}
             onclick="this.getRootNode().host.exportTemplates(${ex.mode === "all" ? "null" : "Array.from(this.getRootNode().host._tplExport.selected)"})">
             Выгрузить
           </button>
@@ -902,24 +953,29 @@ export const importViews = {
           <div class="row">
             <label>Режим</label>
             <select onchange="this.getRootNode().host._tplExportSetMode(this.value)">
-              <option value="all" ${ex.mode === "all" ? "selected" : ""}>Все шаблоны (${keys.length})</option>
+              <option value="all" ${ex.mode === "all" ? "selected" : ""}>Все шаблоны (${total})</option>
               <option value="selected" ${ex.mode === "selected" ? "selected" : ""}>Только выбранные</option>
             </select>
           </div>
           <div class="hint">
             Выгрузка не изменяет базу. Имя файла: <code>ujin-templates-${esc(this._tplExportDateStamp())}.json</code>
-            ${ex.mode === "selected" ? ` (выбрано: ${selectedCount})` : ""}
+            ${ex.mode === "selected" ? ` (выбрано: <span id="tpl-export-count">${selectedCount}</span>)` : ""}
           </div>
         </div>
 
         ${ex.mode === "selected" ? `
           <div class="meta-block">
             <div class="meta-title">Выбор шаблонов</div>
-            <div style="display:flex; gap:6px; margin-bottom:6px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
               <button class="small" onclick="this.getRootNode().host._tplExportSelectAll()">выбрать все</button>
               <button class="small" onclick="this.getRootNode().host._tplExportClear()">снять выделение</button>
+              <input class="search-input" style="flex:1; min-width:180px; margin:0;" type="text"
+                placeholder="Поиск по ключу / signal / типу / названию..."
+                value="${esc(ex.search || "")}"
+                oninput="this.getRootNode().host._tplExportSearchInput(this.value)">
+              <div style="min-width:150px;">${typeSel}</div>
             </div>
-            <div class="list-scroll" id="tpl-export-list">${rows}</div>
+            <div class="list-scroll" id="tpl-export-list">${this._renderTplExportRows()}</div>
           </div>
         ` : ""}
       </div>
@@ -932,6 +988,11 @@ export const importViews = {
     const allKeys = Object.keys(templates);
     const keys = Array.isArray(selectedKeys) ? selectedKeys : allKeys;
     const part = Array.isArray(selectedKeys);
+
+    if (part && keys.length === 0) {
+      alert("Не выбрано ни одного шаблона.");
+      return;
+    }
 
     const outTemplates = {};
     for (const k of keys) {
@@ -1100,6 +1161,10 @@ export const importViews = {
     const records = [];
     let newCount = 0, conflictCount = 0, invalidCount = 0;
 
+    const reserved = new Set(Object.keys(existing));
+    for (const k of Object.keys(tpls)) reserved.add(k);
+    imp._reservedNames = reserved;
+
     for (const key of Object.keys(tpls)) {
       const rec = tpls[key];
       const val = this._tplValidateRecord(key, rec);
@@ -1151,6 +1216,12 @@ export const importViews = {
     if (!(type in TYPE_TO_DOMAIN)) {
       return { valid: false, reason: `тип ${type} не поддерживается редактором` };
     }
+    if (rec.device_class && !isDeviceClassAllowed(type, rec.device_class)) {
+      return {
+        valid: false,
+        reason: `device_class «${String(rec.device_class)}» не совместим с типом ${type}`,
+      };
+    }
     if (rec.features !== undefined) {
       const f = rec.features;
       const ok = (f && typeof f === "object" && !Array.isArray(f)) || Array.isArray(f);
@@ -1184,15 +1255,21 @@ export const importViews = {
 
   _tplImportResolveName(baseKey) {
     const existing = this.manifest._templates || {};
-    if (!Object.prototype.hasOwnProperty.call(existing, baseKey)) return baseKey;
-    let candidate = `${baseKey}-import`;
-    if (!Object.prototype.hasOwnProperty.call(existing, candidate)) return candidate;
-    let n = 2;
-    while (Object.prototype.hasOwnProperty.call(existing, `${baseKey}-import-${n}`)) n += 1;
-    return `${baseKey}-import-${n}`;
-  },
+    const reserved = (this._tplImport && this._tplImport._reservedNames) || new Set();
+    const isFree = (k) => !Object.prototype.hasOwnProperty.call(existing, k) && !reserved.has(k);
 
-  // ---------- Сравнение записей для конфликтов ----------
+    if (isFree(baseKey)) return baseKey;
+    let candidate = `${baseKey}-import`;
+    if (isFree(candidate)) {
+      reserved.add(candidate);
+      return candidate;
+    }
+    let n = 2;
+    while (!isFree(`${baseKey}-import-${n}`)) n += 1;
+    const finalKey = `${baseKey}-import-${n}`;
+    reserved.add(finalKey);
+    return finalKey;
+  },
 
   _tplShortValue(v) {
     if (v === undefined) return "—";
@@ -1471,6 +1548,13 @@ export const importViews = {
       ? `<button class="small danger" onclick="this.getRootNode().host._tplImportUndo()">Отменить загрузку</button>`
       : "";
 
+    const undoHint = res.snapshotAvailable
+      ? `<div class="hint" style="margin-top:4px;">
+           «Отменить загрузку» возвращает шаблоны в редакторе к состоянию до загрузки;
+           чтобы откатить и на диске — после отмены нажмите «Сохранить».
+         </div>`
+      : "";
+
     return `
       <div class="device-page">
         <div class="page-actions">
@@ -1490,6 +1574,7 @@ export const importViews = {
             <span>невалидных: <b>${res.invalid.length}</b></span>
           </div>
           ${saveStatus}
+          ${undoHint}
           ${details}
         </div>
       </div>
@@ -1498,7 +1583,7 @@ export const importViews = {
 
   _tplImportUndo() {
     if (!this._lastTemplateImportSnapshot) return;
-    if (!confirm("Отменить последнюю загрузку шаблонов? База в редакторе вернётся к состоянию до загрузки (до сохранения на диск не забывайте: откат меняет редактор, но не отменяет уже отправленный POST).")) return;
+    if (!confirm("Отменить последнюю загрузку шаблонов? Шаблоны в редакторе вернутся к состоянию до загрузки; чтобы откатить и на диске — после отмены нажмите «Сохранить».")) return;
     this.manifest._templates = this._lastTemplateImportSnapshot;
     this._lastTemplateImportSnapshot = null;
     this.markDirty();

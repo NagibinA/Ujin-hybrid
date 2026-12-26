@@ -1,9 +1,11 @@
 // ui/views_create.js
 import {
-  TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_FIELDS
+  TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, TYPE_FIELDS,
+  deviceClassesForType
 } from "./constants.js";
 import {
-  esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey, mergedFields
+  esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey, mergedFields,
+  templateCategoryError
 } from "./helpers.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
 
@@ -20,7 +22,7 @@ const ALL_FIELDS = [
   "text", "timestamp", "utc", "reset_after",
   "enabled_by", "inverted_by",
   "brightness_max_key", "alarm_key",
-  "cloud", "unclear", "reason",
+  "cloud", "disabled", "reason",
 ];
 
 export const createViews = {
@@ -30,7 +32,7 @@ export const createViews = {
       category: "", icon: "", device_class: "", unit: "", state_class: "",
       description: "",
       text: false, timestamp: false, utc: "", reset_after: "",
-      cloud: false, unclear: false, reason: "",
+      cloud: false, disabled: false, reason: "",
       enabled_by: "", inverted_by: "", brightness_max_key: "", alarm_key: "",
       value_map: {}, options: [], features: {},
       fields: null,
@@ -322,9 +324,13 @@ export const createViews = {
       `;
     };
 
+    const dcOptions = deviceClassesForType(type);
+    const dcCur = String(d.device_class || "").toLowerCase();
+    const dcList = dcOptions.includes(dcCur) || !dcCur ? dcOptions : [...dcOptions, dcCur];
+
     let html = "";
 
-    if (has("device_class")) html += `<div class="field"><label>device_class</label>${renderSelect(DEVICE_CLASSES, d.device_class, `${upd}('device_class', this.value)`)}</div>`;
+    if (has("device_class")) html += `<div class="field"><label>device_class</label>${renderSelect(dcList, dcCur, `${upd}('device_class', this.value)`)}</div>`;
     if (has("unit")) html += `<div class="field"><label>unit</label>${renderSelect(UNITS, d.unit, `${upd}('unit', this.value)`)}</div>`;
     if (has("state_class")) html += `<div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, d.state_class, `${upd}('state_class', this.value)`)}</div>`;
     if (has("utc")) html += `
@@ -479,8 +485,8 @@ export const createViews = {
           ${has("text") ? `<div class="field"><label title="text">Текст</label><input type="checkbox" ${d.text ? "checked" : ""} onchange="${updCb}('text', this.checked)"></div>` : ""}
           ${has("timestamp") ? `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${d.timestamp ? "checked" : ""} onchange="${updCb}('timestamp', this.checked)"></div>` : ""}
           ${has("cloud") ? `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${d.cloud ? "checked" : ""} onchange="${updCb}('cloud', this.checked)"></div>` : ""}
-          <div class="field"><label title="unclear">Не подтверждено</label>
-            <input type="checkbox" ${d.unclear ? "checked" : ""} onchange="${updCb}('unclear', this.checked)">
+          <div class="field"><label title="disabled">Не создавать сущность</label>
+            <input type="checkbox" ${d.disabled ? "checked" : ""} onchange="${updCb}('disabled', this.checked)">
           </div>
           <div class="field"><label title="reason">Причина</label>
             <input type="text" value="${esc(d.reason)}" oninput="${upd}('reason', this.value)">
@@ -542,7 +548,7 @@ export const createViews = {
     if (d.text) tpl.text = true;
     if (d.timestamp) tpl.timestamp = true;
     if (d.cloud) tpl.cloud = true;
-    if (d.unclear) tpl.unclear = true;
+    if (d.disabled) tpl.disabled = true;
     if (d.reason && d.reason.trim()) tpl.reason = d.reason.trim();
 
     if (d.min !== undefined && d.min !== "") tpl.min = Number(d.min);
@@ -588,10 +594,7 @@ export const createViews = {
   },
 
   _templateCategoryError(type, category) {
-    if ((type || "") === "sensor" && (category || "") === "config") {
-      return `Сенсор нельзя сделать конфигурационной сущностью (category: config). Сенсор может быть основным (main) или диагностическим (diagnostic).`;
-    }
-    return "";
+    return templateCategoryError(type, category);
   },
 
   renderNewDevicePage() {

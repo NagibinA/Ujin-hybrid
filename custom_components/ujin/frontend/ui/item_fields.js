@@ -1,6 +1,7 @@
 // ui/item_fields.js
 import {
-  CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, SEC_TO_DOMAIN, TYPE_FIELDS
+  CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES, SEC_TO_DOMAIN, TYPE_FIELDS,
+  deviceClassesForType, isDeviceClassAllowed
 } from "./constants.js";
 import { esc, renderSelect, getTranslation, collectKnownSignals, renderRefKey, mergedFields } from "./helpers.js";
 
@@ -143,6 +144,15 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
         конфиг у сенсора — сбросить в main</button>`
     : "";
 
+  const dcAllowed = deviceClassesForType(type);
+  const dcCur = String(item.device_class || "").toLowerCase();
+  const dcOk = isDeviceClassAllowed(type, dcCur);
+  const dcOptions = dcAllowed.slice();
+  if (dcCur && !dcOk) dcOptions.push(dcCur);
+  const dcWarn = (dcCur && !dcOk)
+    ? `<span class="hint" style="margin-left:6px;color:#c0392b;">класс «${esc(dcCur)}» не для типа ${esc(type)} — будет сброшен</span>`
+    : "";
+
   let html = note + `
     <div class="field"><label title="signal">Сигнал</label>
       <input type="text" value="${esc(item.signal || "")}" placeholder="например, term"
@@ -173,7 +183,7 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
     </div>
   `;
 
-  if (has("device_class")) html += `<div class="field"><label title="device_class">Класс устройства</label>${renderSelect(DEVICE_CLASSES, item.device_class, `${upd},'device_class',this.value)`)}</div>`;
+  if (has("device_class")) html += `<div class="field"><label title="device_class">Класс устройства</label>${renderSelect(dcOptions, item.device_class ? String(item.device_class).toLowerCase() : "", `${upd},'device_class',this.value)`)}${dcWarn}</div>`;
   if (has("unit")) html += `<div class="field"><label title="unit">Единица измерения</label>${renderSelect(UNITS, item.unit, `${upd},'unit',this.value)`)}</div>`;
   if (has("state_class")) html += `<div class="field"><label title="state_class">Класс состояния</label>${renderSelect(STATE_CLASSES, item.state_class, `${upd},'state_class',this.value)`)}</div>`;
 

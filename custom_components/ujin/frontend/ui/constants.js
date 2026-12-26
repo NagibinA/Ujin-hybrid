@@ -90,9 +90,57 @@ export const SEC_TO_DOMAIN = {
   covers: "cover"
 };
 
-// Какие поля показывать для каждого type (для форм шаблона и сущности).
-// Общие поля (signal, name, name_key, category, icon, cloud, enabled_by, inverted_by)
-// могут добавляться отдельно, если нужны.
+// Допустимые device_class по типам (нижний регистр, как в HA).
+// Пустой список — device_class для платформы не применяется.
+export const DEVICE_CLASSES_BY_TYPE = {
+  sensor: [
+    "", "apparent_power", "aqi", "area", "atmospheric_pressure", "battery",
+    "blood_glucose_concentration", "carbon_dioxide", "carbon_monoxide",
+    "conductivity", "current", "data_rate", "data_size", "date", "distance",
+    "duration", "energy", "energy_storage", "enum", "frequency", "gas",
+    "humidity", "illuminance", "irradiance", "moisture", "monetary",
+    "nitrogen_dioxide", "nitrogen_monoxide", "nitrous_oxide", "ozone",
+    "pm1", "pm10", "pm25", "power", "power_factor", "precipitation",
+    "precipitation_intensity", "pressure", "reactive_energy", "reactive_power",
+    "signal_strength", "sound_pressure", "speed", "sulphur_dioxide",
+    "temperature", "timestamp", "volatile_organic_compounds",
+    "volatile_organic_compounds_parts", "voltage", "volume", "volume_flow_rate",
+    "volume_storage", "water", "weight", "wind_direction", "wind_speed",
+  ],
+  binary_sensor: [
+    "", "battery", "battery_charging", "cold", "connectivity", "door",
+    "garage_door", "gas", "heat", "light", "lock", "moisture", "motion",
+    "moving", "occupancy", "opening", "plug", "power", "presence", "problem",
+    "running", "safety", "smoke", "sound", "tamper", "update", "vibration",
+    "window",
+  ],
+  switch: [""],
+  light: [""],
+  valve: ["", "water", "gas"],
+  climate: [""],
+  button: [""],
+  select: [""],
+  number: [""],
+  text: [""],
+  cover: [
+    "", "awning", "blind", "curtain", "damper", "door", "garage",
+    "garage_door", "gate", "shade", "shutter", "window",
+  ],
+};
+
+export function deviceClassesForType(type) {
+  const arr = DEVICE_CLASSES_BY_TYPE[type];
+  if (Array.isArray(arr)) return arr;
+  return [""];
+}
+
+export function isDeviceClassAllowed(type, value) {
+  const v = String(value || "").toLowerCase();
+  if (!v) return true;
+  const arr = deviceClassesForType(type);
+  return arr.includes(v);
+}
+
 export const TYPE_FIELDS = {
   sensor: [
     "signal", "name", "name_key", "category", "icon",
