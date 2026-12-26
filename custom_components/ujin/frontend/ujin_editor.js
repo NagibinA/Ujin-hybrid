@@ -1,6 +1,6 @@
 /// ujin_editor.js
 import { renderDeviceCard } from "./render.js";
-import { renderTemplates } from "./ui/templates.js";
+import { renderTemplates, renderTemplateFields } from "./ui/templates.js";
 import { renderModules } from "./ui/modules.js";
 import { renderBase, renderVersions } from "./ui/containers.js";
 import { TYPES, CATEGORIES, DEVICE_CLASSES, UNITS, STATE_CLASSES } from "./ui/constants.js";
@@ -46,6 +46,8 @@ class UjinEditorPanel extends HTMLElement {
     this.devicesCollapsed = false;
     this.signalHintsCollapsed = false;
     this.signalHintsSearch = "";
+    this.templateSearch = "";
+    this.templateTypeFilter = "";
     this.currentDevice = null;
     this.currentView = null;
     this.currentTab = "devices";
@@ -59,6 +61,16 @@ class UjinEditorPanel extends HTMLElement {
     this._tplImport = null;
     this._tplImportResult = null;
     this._lastTemplateImportSnapshot = null;
+    this._dirty = false;
+    this._beforeUnloadBound = false;
+
+    this._renderTemplateFields = (tplKey, tpl) => renderTemplateFields(this, tplKey, tpl);
+    this._onBeforeUnload = (e) => {
+      if (!this._dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
+    };
   }
 
   set hass(hass) {
@@ -74,6 +86,10 @@ class UjinEditorPanel extends HTMLElement {
 
   connectedCallback() {
     this._maybeRender();
+    if (typeof window !== "undefined" && !this._beforeUnloadBound) {
+      window.addEventListener("beforeunload", this._onBeforeUnload);
+      this._beforeUnloadBound = true;
+    }
     if (this._hass && !this._autoLoaded) {
       this._autoLoaded = true;
       this.loadManifest();
@@ -84,6 +100,10 @@ class UjinEditorPanel extends HTMLElement {
     if (this._iconPollTimer) {
       clearInterval(this._iconPollTimer);
       this._iconPollTimer = null;
+    }
+    if (typeof window !== "undefined" && this._beforeUnloadBound) {
+      window.removeEventListener("beforeunload", this._onBeforeUnload);
+      this._beforeUnloadBound = false;
     }
   }
 
@@ -218,6 +238,7 @@ class UjinEditorPanel extends HTMLElement {
       <header>
         <span id="status" class="status-dot ok" title="Готов к работе">✓</span>
         <span class="spacer"></span>
+        <button id="save-reload" title="Сохранить базу и перезагрузить интеграцию">💾↻ Сохранить и перезагрузить</button>
         <button id="save" class="primary">💾 Сохранить</button>
       </header>
       <div class="tabs" id="tabs">
@@ -234,6 +255,8 @@ class UjinEditorPanel extends HTMLElement {
       </div>
     `;
     this.shadowRoot.getElementById("save").addEventListener("click", () => this.saveManifest());
+    const sr = this.shadowRoot.getElementById("save-reload");
+    if (sr) sr.addEventListener("click", () => this.saveAndReload());
 
     this.shadowRoot.querySelectorAll("#tabs .tab").forEach((el) => {
       el.addEventListener("click", () => this.setTab(el.getAttribute("data-tab")));
@@ -586,6 +609,7 @@ class UjinEditorPanel extends HTMLElement {
       this.modulesCollapsed = false;
       this.signalHintsCollapsed = false;
 
+      this._dirty = false;
       this._setStatus("✓", "ok");
       this.renderAll();
     } catch (err) {
@@ -602,6 +626,7 @@ class UjinEditorPanel extends HTMLElement {
       await this._hass.callApi("POST", "ujin/manifest", this.manifest);
       await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
       this._lastTemplateImportSnapshot = null;
+      this._dirty = false;
       this._setStatus("✓", "ok");
     } catch (err) {
       this._setStatus("✕", "err");
@@ -614,12 +639,40 @@ class UjinEditorPanel extends HTMLElement {
     this._setStatus("…", "loading");
     try {
       await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      this._dirty = false;
       this._setStatus("✓", "ok");
       return true;
     } catch (err) {
       this._setStatus("✕", "err");
       console.error("Ошибка сохранения манифеста:", err);
       return false;
+    }
+  }
+
+  async saveAndReload() {
+    if (!this.manifest) { this._setStatus("✕", "err"); return; }
+    this._collectIconPickers();
+    this._setStatus("…", "loading");
+    try {
+      await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
+      this._lastTemplateImportSnapshot = null;
+      this._dirty = false;
+      this._setStatus("✓", "ok");
+    } catch (err) {
+      this._setStatus("✕", "err");
+      console.error("Ошибка сохранения:", err);
+      return;
+    }
+    try {
+      if (this._hass && typeof this._hass.callService === "function") {
+        await this._hass.callService("homeassistant", "reload_all");
+      } else {
+        location.reload();
+      }
+    } catch (e) {
+      console.warn("Не удалось перезагрузить интеграцию:", e);
+      if (typeof location !== "undefined") location.reload();
     }
   }
 
@@ -632,7 +685,7 @@ class UjinEditorPanel extends HTMLElement {
   addDevice() { this.openNewDevice(); }
   addModule() { this.openNewModule(); }
 
-  markDirty() { this._setStatus("!", "warn"); }
+  markDirty() { this._dirty = true; this._setStatus("!", "warn"); }
 }
 
 Object.assign(
