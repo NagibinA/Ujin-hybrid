@@ -431,5 +431,23 @@
     "category": "main",
     "name": "update",
     "description": "Firmware update available"
+  },
+  "br-lcd": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "яркость дисплея",
+    "description": "яркость дисплея"
+  },
+  "lux-en": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Датчик освещенности",
+    "description": "Наличие датчика освещенности"
   }
 }

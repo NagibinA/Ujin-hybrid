@@ -22,6 +22,19 @@ from .platform_helpers import async_setup_manifest_platform
 from .protocol import value_is_on
 
 
+def _resolve_binary_device_class(name: str | None) -> BinarySensorDeviceClass | None:
+    """Резолвит device_class по значению (регистронезависимо), не по имени члена."""
+    if not name:
+        return None
+    val = str(name).strip().lower()
+    if not val:
+        return None
+    for member in BinarySensorDeviceClass:
+        if member.value == val:
+            return member
+    return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -61,10 +74,7 @@ async def async_setup_entry(
     def factory(spec, coordinator, dev, hub, entry_id):
         if spec.reset_after is not None:
             return UjinManifestPulse(coordinator, dev, hub, entry_id, spec)
-        dev_class = (
-            getattr(BinarySensorDeviceClass, spec.device_class, None)
-            if spec.device_class else None
-        )
+        dev_class = _resolve_binary_device_class(spec.device_class)
         return UjinManifestInput(
             coordinator, dev, hub, entry_id, spec, device_class=dev_class,
         )
@@ -112,9 +122,7 @@ class UjinManifestPulse(UjinManifestEntity, BinarySensorEntity):
         self._init_manifest(spec)
         self._reset_ms = int(spec.reset_after or 0)
         if spec.device_class:
-            self._attr_device_class = getattr(
-                BinarySensorDeviceClass, spec.device_class, None
-            )
+            self._attr_device_class = _resolve_binary_device_class(spec.device_class)
 
         self._is_on = False
         self._last_event: Any = None
