@@ -41,6 +41,7 @@ class UjinEditorPanel extends HTMLElement {
     this.showAllTemplateFields = new Set();
     this.openSignalHints = new Set();
     this.collapsedDevices = new Set();
+    this.collapsedTemplateGroups = new Set();
     this.templatesCollapsed = false;
     this.modulesCollapsed = false;
     this.devicesCollapsed = false;
@@ -48,6 +49,10 @@ class UjinEditorPanel extends HTMLElement {
     this.signalHintsSearch = "";
     this.templateSearch = "";
     this.templateTypeFilter = "";
+    this.templateOnlyUnused = false;
+    this.templateOnlyBadDc = false;
+    this.devicesSearch = "";
+    this.deviceSectionFilter = "";
     this.currentDevice = null;
     this.currentView = null;
     this.currentTab = "devices";
