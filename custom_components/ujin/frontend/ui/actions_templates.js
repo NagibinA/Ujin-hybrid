@@ -1,4 +1,5 @@
 // ui/actions_templates.js
+import { esc } from "./helpers.js";
 import { isDeviceClassAllowed } from "./constants.js";
 
 export const templateActions = {
@@ -13,6 +14,13 @@ export const templateActions = {
     this.renderTemplates();
   },
 
+  toggleTemplateGroup(type) {
+    if (!this.collapsedTemplateGroups) this.collapsedTemplateGroups = new Set();
+    if (this.collapsedTemplateGroups.has(type)) this.collapsedTemplateGroups.delete(type);
+    else this.collapsedTemplateGroups.add(type);
+    this._tplRefreshList();
+  },
+
   toggleAllTemplateFields(tplKey) {
     if (!this.showAllTemplateFields) this.showAllTemplateFields = new Set();
     if (this.showAllTemplateFields.has(tplKey)) this.showAllTemplateFields.delete(tplKey);
@@ -20,34 +28,91 @@ export const templateActions = {
     this.renderTemplates();
   },
 
-  _tplSearchInput(value) {
-    this.templateSearch = value || "";
+  _tplSyncFilterButtons() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const u = root.getElementById("tpl-only-unused-btn");
+    const b = root.getElementById("tpl-only-bad-dc-btn");
+    if (u) u.classList.toggle("primary", !!this.templateOnlyUnused);
+    if (b) b.classList.toggle("primary", !!this.templateOnlyBadDc);
+  },
+
+  _tplRefreshList() {
     const listEl = this.shadowRoot && this.shadowRoot.getElementById("templates-list");
-    if (!listEl) return;
+    if (!listEl) {
+      this.renderTemplates();
+      return;
+    }
     const oldScroll = listEl.scrollTop || 0;
     listEl.innerHTML = this._renderTemplateItems();
     listEl.scrollTop = oldScroll;
+    this._tplSyncFilterButtons();
+  },
+
+  _tplSearchInput(value) {
+    this.templateSearch = value || "";
+    this._tplRefreshList();
   },
 
   _tplFilterInput(value) {
     this.templateTypeFilter = value || "";
-    const listEl = this.shadowRoot && this.shadowRoot.getElementById("templates-list");
-    if (!listEl) return;
-    const oldScroll = listEl.scrollTop || 0;
-    listEl.innerHTML = this._renderTemplateItems();
-    listEl.scrollTop = oldScroll;
+    this._tplRefreshList();
+  },
+
+  _tplToggleOnlyUnused() {
+    this.templateOnlyUnused = !this.templateOnlyUnused;
+    this._tplRefreshList();
+  },
+
+  _tplToggleOnlyBadDc() {
+    this.templateOnlyBadDc = !this.templateOnlyBadDc;
+    this._tplRefreshList();
+  },
+
+  _tplResetFilters() {
+    this.templateSearch = "";
+    this.templateTypeFilter = "";
+    this.templateOnlyUnused = false;
+    this.templateOnlyBadDc = false;
+    this.renderTemplates();
+  },
+
+  _tplTypeBadgeColor(type) {
+    const colors = {
+      sensor: "#e3f2fd",
+      binary_sensor: "#e8f5e9",
+      switch: "#fff3e0",
+      light: "#fffde7",
+      valve: "#e0f7fa",
+      climate: "#f3e5f5",
+      button: "#eceff1",
+      select: "#e8eaf6",
+      number: "#fce4ec",
+      text: "#f1f8e9",
+      cover: "#fbe9e7",
+    };
+    return colors[type] || "#e2e8f0";
   },
 
   _renderTemplateItems() {
     const templates = (this.manifest && this.manifest._templates) || {};
     const q = (this.templateSearch || "").toLowerCase();
     const typeFilter = this.templateTypeFilter || "";
+    const onlyUnused = !!this.templateOnlyUnused;
+    const onlyBadDc = !!this.templateOnlyBadDc;
     const usageMap = this._templateUsageMap();
+    const collapsed = this.collapsedTemplateGroups || new Set();
 
     const keys = Object.keys(templates)
       .filter((key) => {
         const tpl = templates[key] || {};
         if (typeFilter && (tpl.type || "") !== typeFilter) return false;
+        if (onlyUnused && (usageMap.get(key) || 0) > 0) return false;
+        if (onlyBadDc) {
+          const t = tpl.type || "";
+          const dc = tpl.device_class ? String(tpl.device_class).toLowerCase() : "";
+          if (!dc || isDeviceClassAllowed(t, dc)) return false;
+        }
         if (!q) return true;
         const hay = `${key} ${tpl.signal || ""} ${tpl.type || ""} ${tpl.name || ""} ${tpl.name_key || ""}`.toLowerCase();
         return hay.includes(q);
@@ -58,37 +123,76 @@ export const templateActions = {
       return `<div class="hint" style="padding:8px;">Нет подходящих шаблонов.</div>`;
     }
 
+    const groups = new Map();
+    for (const k of keys) {
+      const tpl = templates[k] || {};
+      const t = tpl.type || "";
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push(k);
+    }
+
+    const groupOrder = Array.from(groups.keys()).sort((a, b) => {
+      if (a === b) return 0;
+      if (a === "") return 1;
+      if (b === "") return -1;
+      return a.localeCompare(b);
+    });
+
     let itemsHtml = "";
-    for (const tplKey of keys) {
-      const tpl = templates[tplKey];
-      const isOpen = this.openTemplates.has(tplKey);
-      const badge = tpl.disabled ? `<span class="badge unclear">disabled</span>` : "";
-      const roleBadge = tpl.role === "key" ? `<span class="badge usage">key</span>` : "";
-      const typeBadge = tpl.type ? `<span class="badge">${tpl.type}</span>` : "";
-      const sig = tpl.signal || "—";
-      const usage = usageMap.get(tplKey) || 0;
-      const usageBadge = usage > 0
-        ? `<span class="badge usage" title="используется в устройствах" style="cursor:pointer;"
-             onclick="event.stopPropagation(); this.getRootNode().host._templateShowUsage('${tplKey}')">×${usage}</span>`
-        : "";
+    for (const type of groupOrder) {
+      const groupKeys = groups.get(type);
+      const isCollapsed = collapsed.has(type);
+      const label = type || "(без типа)";
+      const bg = this._tplTypeBadgeColor(type);
+      const groupHead = `
+        <div class="sec-head" style="background:${bg};" onclick="this.getRootNode().host.toggleTemplateGroup('${esc(type)}')">
+          <span class="tri">${isCollapsed ? "▶" : "▼"}</span>
+          <b>${esc(label)}</b>
+          <span class="cnt">${groupKeys.length}</span>
+        </div>
+      `;
+      let body = "";
+      if (!isCollapsed) {
+        for (const tplKey of groupKeys) {
+          const tpl = templates[tplKey];
+          const isOpen = this.openTemplates.has(tplKey);
+          const badge = tpl.disabled ? `<span class="badge unclear">disabled</span>` : "";
+          const roleBadge = tpl.role === "key" ? `<span class="badge usage">key</span>` : "";
+          const sig = tpl.signal || "—";
+          const usage = usageMap.get(tplKey) || 0;
+          const usageBadge = usage > 0
+            ? `<span class="badge usage" title="используется в устройствах" style="cursor:pointer;"
+                 onclick="event.stopPropagation(); this.getRootNode().host._templateShowUsage('${tplKey}')">×${usage}</span>`
+            : "";
+          const dc = tpl.device_class ? String(tpl.device_class).toLowerCase() : "";
+          const dcBad = dc && !isDeviceClassAllowed(tpl.type || "", dc);
+          const dcBadge = dcBad ? `<span class="badge err" title="device_class не для типа">bad dc</span>` : "";
 
-      const fieldsHtml = isOpen ? this._renderTemplateFieldsWithUsage(tplKey, tpl) : "";
+          const fieldsHtml = isOpen ? this._renderTemplateFieldsWithUsage(tplKey, tpl) : "";
 
+          body += `
+            <div class="item">
+              <div class="item-head" onclick="this.getRootNode().host.toggleTemplate('${tplKey}')">
+                <span class="tri">${isOpen ? "▼" : "▶"}</span>
+                <span class="sig">${tplKey}</span>
+                <span class="key">${sig}</span>
+                ${roleBadge}
+                ${badge}
+                ${dcBadge}
+                ${usageBadge}
+                <span class="actions">
+                  <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteTemplate('${tplKey}')">✕</button>
+                </span>
+              </div>
+              <div class="item-body ${isOpen ? "open" : ""}">${fieldsHtml}</div>
+            </div>
+          `;
+        }
+      }
       itemsHtml += `
-        <div class="item">
-          <div class="item-head" onclick="this.getRootNode().host.toggleTemplate('${tplKey}')">
-            <span class="tri">${isOpen ? "▼" : "▶"}</span>
-            <span class="sig">${tplKey}</span>
-            <span class="key">${sig}</span>
-            ${typeBadge}
-            ${roleBadge}
-            ${badge}
-            ${usageBadge}
-            <span class="actions">
-              <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteTemplate('${tplKey}')">✕</button>
-            </span>
-          </div>
-          <div class="item-body ${isOpen ? "open" : ""}">${fieldsHtml}</div>
+        <div class="sec" style="margin-bottom:6px;">
+          ${groupHead}
+          <div class="sec-body open" style="display:${isCollapsed ? "none" : "block"};">${body}</div>
         </div>
       `;
     }

@@ -1,15 +1,20 @@
 // ui/containers.js
 import { renderSection } from "./section.js";
-import { esc } from "./helpers.js";
+import { esc, renderSelect } from "./helpers.js";
 
 const ALL_SECTIONS = [
   "sensors", "switches", "binary_sensors", "numbers", "climate",
   "selects", "buttons", "lights", "valves", "texts", "covers", "meters"
 ];
 
+function _allowedSections(host) {
+  const f = host && host.deviceSectionFilter ? host.deviceSectionFilter : "";
+  return f ? ALL_SECTIONS.filter(s => s === f) : ALL_SECTIONS;
+}
+
 export function renderBase(host, devKey, dev) {
   let html = "";
-  for (const sec of ALL_SECTIONS) {
+  for (const sec of _allowedSections(host)) {
     const list = dev.base && dev.base[sec] ? dev.base[sec] : [];
     if (list.length === 0) continue;
     html += renderSection(host, devKey, "base", null, sec, list);
@@ -37,7 +42,7 @@ export function renderVersions(host, devKey, dev) {
     const isOpen = host.openVersions.has(`${devKey}_${vid}`);
 
     let sectionsHtml = "";
-    for (const sec of ALL_SECTIONS) {
+    for (const sec of _allowedSections(host)) {
       const list = vDev && vDev[sec] ? vDev[sec] : [];
       if (list.length === 0) continue;
       sectionsHtml += renderSection(host, devKey, "ver", vid, sec, list);
@@ -65,4 +70,20 @@ export function renderVersions(host, devKey, dev) {
     `;
   }
   return html;
+}
+
+export function renderDeviceSectionFilter(host, devKey) {
+  const f = host.deviceSectionFilter || "";
+  const options = ["", ...ALL_SECTIONS];
+  const sel = renderSelect(
+    options,
+    f,
+    `this.getRootNode().host._deviceSectionFilterInput(this.value)`
+  );
+  return `
+    <div class="row" style="margin-bottom:8px;">
+      <label>Показать секцию:</label>
+      ${sel}
+    </div>
+  `;
 }

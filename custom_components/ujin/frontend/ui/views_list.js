@@ -3,6 +3,7 @@ import { renderDeviceCard } from "../render.js";
 import { renderTemplates } from "./templates.js";
 import { renderModules } from "./modules.js";
 import { HELP_HTML } from "./help.js";
+import { esc } from "./helpers.js";
 
 export const listViews = {
   setTab(tab) {
@@ -81,13 +82,30 @@ export const listViews = {
     if (sb) sb.scrollTop = oldScroll;
   },
 
-  renderDevices() {
+  _devicesSearchInput(value) {
+    this.devicesSearch = value || "";
     const devicesDiv = this.shadowRoot.getElementById("devices");
-    if (!devicesDiv || !this.manifest) return;
+    if (!devicesDiv) {
+      this.renderDevices();
+      return;
+    }
+    const sb = devicesDiv.querySelector(".scroll-block");
+    const oldScroll = sb ? (sb.scrollTop || 0) : 0;
+    devicesDiv.innerHTML = this._renderDevicesBlock();
+    const sb2 = devicesDiv.querySelector(".scroll-block");
+    if (sb2) sb2.scrollTop = oldScroll;
+  },
 
-    const oldScroll = devicesDiv.querySelector(".scroll-block")?.scrollTop || 0;
+  _deviceMatchesSearch(key, dev, q) {
+    if (!q) return true;
+    const hay = `${key} ${dev?.device_name || ""} ${dev?.model || ""}`.toLowerCase();
+    return hay.includes(q);
+  },
 
-    const keys = Object.keys(this.manifest).filter(k => !k.startsWith("_"));
+  _renderDevicesBlock() {
+    const keys = Object.keys(this.manifest || {}).filter(k => !k.startsWith("_"));
+    const q = (this.devicesSearch || "").toLowerCase();
+    const visibleKeys = keys.filter(k => this._deviceMatchesSearch(k, this.manifest[k], q));
     const collapsed = this.devicesCollapsed;
 
     const head = `
@@ -100,25 +118,45 @@ export const listViews = {
     `;
 
     if (collapsed) {
-      devicesDiv.innerHTML = `<div class="card">${head}</div>`;
-      return;
+      return `<div class="card">${head}</div>`;
     }
 
     let cards = "";
     if (keys.length === 0) {
       cards = `<div class="hint">Устройств нет.</div>`;
+    } else if (visibleKeys.length === 0) {
+      cards = `<div class="hint">Нет подходящих устройств.</div>`;
     } else {
-      for (const key of keys) {
+      for (const key of visibleKeys) {
         cards += renderDeviceCard(this, key, this.manifest[key]);
       }
     }
 
-    devicesDiv.innerHTML = `
+    const searchHtml = `
+      <input class="search-input" type="text"
+        placeholder="Поиск по ключу / имени / модели..."
+        value="${esc(this.devicesSearch || "")}"
+        oninput="this.getRootNode().host._devicesSearchInput(this.value)">
+    `;
+
+    return `
       <div class="card">
         ${head}
-        <div class="dev-body scroll-block">${cards}</div>
+        <div class="dev-body">
+          ${searchHtml}
+          <div class="scroll-block">${cards}</div>
+        </div>
       </div>
     `;
+  },
+
+  renderDevices() {
+    const devicesDiv = this.shadowRoot.getElementById("devices");
+    if (!devicesDiv || !this.manifest) return;
+
+    const oldScroll = devicesDiv.querySelector(".scroll-block")?.scrollTop || 0;
+
+    devicesDiv.innerHTML = this._renderDevicesBlock();
 
     const sb = devicesDiv.querySelector(".scroll-block");
     if (sb) sb.scrollTop = oldScroll;

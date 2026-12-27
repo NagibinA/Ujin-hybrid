@@ -436,6 +436,105 @@ export const importViews = {
     this.renderContent();
   },
 
+  async _importMoveAllUnknown() {
+    if (!this._importParsed || !this._importParsed.unknownKeys || !this.manifest) return;
+    const p = this._importParsed;
+    const idxList = [];
+    for (let i = 0; i < (p.unknownKeys || []).length; i++) {
+      if (!p.unknownKeys[i]._moved) idxList.push(i);
+    }
+    if (idxList.length === 0) {
+      alert("Нет необработанных неописанных сигналов.");
+      return;
+    }
+    if (!confirm(`Перенести все неописанные сигналы (${idxList.length}) в устройство?`)) return;
+
+    const targetDev = this._importTargetDevice || "__new__";
+    const draft = this._newDeviceDraft(p);
+    const deviceExists = targetDev !== "__new__" && !!this.manifest[targetDev];
+    const finalDevKey = deviceExists ? targetDev : (p.modelKey || normalizeKey(draft.model) || "ujin_device");
+
+    const dev = this._ensureDeviceForKey(finalDevKey, draft.name);
+    if (!deviceExists) dev.model = draft.model;
+    this._importRegisterModule(p, finalDevKey);
+
+    let movedCount = 0;
+    for (const idx of idxList) {
+      const u = p.unknownKeys[idx];
+      if (!u || u._moved) continue;
+      const hint = SIGNAL_HINTS[u.signal] || {};
+      const section = u._pendingSection || u._section || SECTION_BY_TYPE[hint.type] || "sensors";
+      const version = u._pendingVersion || u._version || p.ver || "base";
+      const description = (u._pendingDescription || u._description || hint.description || "").trim();
+      const type = u._pendingType || u._type || hint.type || "sensor";
+      const disabled = u._pendingDisabled !== undefined
+        ? !!u._pendingDisabled
+        : !!(u._disabled || hint.disabled || false);
+
+      const container = this._getContainer(dev, version, p.ver);
+      if (!container[section]) container[section] = [];
+
+      let tplKey = this._findTemplateBySignal(u.signal);
+      if (!tplKey) {
+        const baseKey = normalizeKey(u.signal).toUpperCase();
+        tplKey = uniqueTemplateKey(this.manifest, baseKey, u.signal);
+        if (tplKey && !this.manifest._templates[tplKey]) {
+          const tpl = { type, signal: u.signal };
+          if (hint.name) tpl.name = hint.name;
+          if (hint.device_class) tpl.device_class = hint.device_class;
+          if (hint.unit) tpl.unit = hint.unit;
+          if (hint.state_class) tpl.state_class = hint.state_class;
+          if (hint.category) tpl.category = hint.category;
+          if (disabled) tpl.disabled = true;
+          this.manifest._templates[tplKey] = tpl;
+        }
+      } else if (disabled && this.manifest._templates[tplKey]) {
+        this.manifest._templates[tplKey].disabled = true;
+      }
+
+      const alreadyHas = (container[section] || []).some(ref =>
+        (typeof ref === "string" && this.manifest._templates[ref] && this.manifest._templates[ref].signal === u.signal) ||
+        (ref && ref.signal === u.signal));
+      if (tplKey && !alreadyHas && !container[section].includes(tplKey)) {
+        container[section].push(tplKey);
+      }
+
+      u._section = section;
+      u._version = version;
+      u._description = description;
+      u._type = type;
+      u._moved = true;
+      u._movedSection = section;
+      u._movedVersion = version;
+      u._movedDevKey = finalDevKey;
+      movedCount += 1;
+
+      if (!SIGNAL_HINTS[u.signal]) {
+        SIGNAL_HINTS[u.signal] = {
+          type,
+          device_class: hint.device_class || "",
+          unit: hint.unit || "",
+          state_class: hint.state_class || "",
+          category: hint.category || "main",
+          name: hint.name || u.signal,
+          description: description || "Добавлено из инбокса.",
+        };
+      }
+    }
+
+    this.markDirty();
+    try {
+      await this._hass.callApi("POST", "ujin/manifest", this.manifest);
+      await this._importSaveSignalHints(null);
+      this._setStatus("✓", "ok");
+    } catch (e) {
+      console.warn("Не удалось сохранить базу устройств после массового переноса:", e);
+      this._setStatus("✕", "err");
+    }
+    alert(`Перенесено: ${movedCount}`);
+    this.renderContent();
+  },
+
   _importOpenMovedDevice(idx) {
     const p = this._importParsed;
     const u = p && p.unknownKeys ? p.unknownKeys[idx] : null;
@@ -616,6 +715,7 @@ export const importViews = {
     }
 
     const deviceStatus = st.deviceExists ? "уже есть в базе (дополнить)" : "новое (создать)";
+    const movableCount = (p.unknownKeys || []).filter(u => !u._moved).length;
 
     return `
       <div class="device-page">
@@ -652,6 +752,13 @@ export const importViews = {
             и нажмите «перенести» — он сразу добавится в устройство и база сохранится.
             Не нажатые сигналы при «Применить» не добавляются.
           </div>
+          ${movableCount > 0 ? `
+            <div style="margin-bottom:6px;">
+              <button class="small primary" onclick="this.getRootNode().host._importMoveAllUnknown()">
+                перенести все неописанные (${movableCount})
+              </button>
+            </div>
+          ` : ""}
           ${unknownRows}
         </div>
       </div>
@@ -682,7 +789,6 @@ export const importViews = {
   },
 
   async _importSaveSignalHints(added) {
-    if (!added || Object.keys(added).length === 0) return;
     try {
       await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
     } catch (e) {
@@ -1474,6 +1580,7 @@ export const importViews = {
       renamed: [],
       skipped: [],
       invalid: [],
+      prevByName: {},
     };
 
     for (const r of imp.records) {
@@ -1491,6 +1598,7 @@ export const importViews = {
         continue;
       }
       if (strategy === "replace") {
+        result.prevByName[r.key] = r.existing;
         this.manifest._templates[r.key] = r.record;
         result.replaced.push(r.key);
         continue;
@@ -1511,10 +1619,75 @@ export const importViews = {
       saved,
       fileName: imp.fileName,
       snapshotAvailable: !!this._lastTemplateImportSnapshot,
+      importedByName: Object.fromEntries(
+        (imp.records || [])
+          .filter(r => r.status === "new" || (strategy === "replace" && r.status === "conflict"))
+          .map(r => [r.key, r.record])
+      ),
     };
     this._tplImport = null;
     this.currentView = "template-import-result";
     this.renderContent();
+  },
+
+  _tplImportChangesHtml(res) {
+    const importedByName = res.importedByName || {};
+    const prevByName = res.prevByName || {};
+    const items = [];
+
+    for (const k of res.added) {
+      const rec = importedByName[k];
+      if (!rec) continue;
+      items.push(`
+        <details style="margin:4px 0;">
+          <summary style="cursor:pointer; font-size:12px; color:#1f3b57;">
+            <b>+ ${esc(k)}</b> (новый)
+          </summary>
+          <pre style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:6px 8px; font-size:11px; line-height:1.4; max-height:200px; overflow:auto; margin:4px 0 0 0; white-space:pre;">${esc(JSON.stringify(rec, null, 2))}</pre>
+        </details>
+      `);
+    }
+
+    for (const k of res.replaced) {
+      const rec = importedByName[k];
+      if (!rec) continue;
+      const prev = prevByName[k];
+      const diffs = this._tplDiffRecords(prev, rec);
+      const diffRows = diffs.map(d => `
+        <tr>
+          <td style="padding:2px 6px; font-family:monospace; font-size:11px;">${esc(d.field)}</td>
+          <td style="padding:2px 6px; background:#fef2f2; color:#991b1b; font-family:monospace; font-size:11px;">${esc(d.existing)}</td>
+          <td style="padding:2px 6px; background:#ecfdf5; color:#065f46; font-family:monospace; font-size:11px;">${esc(d.incoming)}</td>
+        </tr>
+      `).join("");
+      items.push(`
+        <details style="margin:4px 0;">
+          <summary style="cursor:pointer; font-size:12px; color:#92400e;">
+            <b>~ ${esc(k)}</b> (заменён, отличий: ${diffs.length})
+          </summary>
+          <div style="margin-top:4px; overflow-x:auto;">
+            <table style="border-collapse:collapse; width:100%; font-size:11px;">
+              <thead>
+                <tr style="background:#eef2f6;">
+                  <th style="text-align:left; padding:2px 6px;">поле</th>
+                  <th style="text-align:left; padding:2px 6px;">было</th>
+                  <th style="text-align:left; padding:2px 6px;">стало</th>
+                </tr>
+              </thead>
+              <tbody>${diffRows}</tbody>
+            </table>
+          </div>
+        </details>
+      `);
+    }
+
+    if (items.length === 0) return "";
+    return `
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer; font-weight:bold;">Показать изменения (${items.length})</summary>
+        <div style="margin-top:6px;">${items.join("")}</div>
+      </details>
+    `;
   },
 
   renderTemplateImportResultPage() {
@@ -1575,6 +1748,7 @@ export const importViews = {
           </div>
           ${saveStatus}
           ${undoHint}
+          ${this._tplImportChangesHtml(res)}
           ${details}
         </div>
       </div>

@@ -99,6 +99,26 @@ export const chooseViews = {
     return false;
   },
 
+  _templateUsedInDevices(tplKey, excludeDevKey) {
+    if (!this.manifest) return [];
+    const out = new Set();
+    for (const [devKey, dev] of Object.entries(this.manifest)) {
+      if (devKey.startsWith("_") || !dev || typeof dev !== "object") continue;
+      if (devKey === excludeDevKey) continue;
+      const containers = [dev.base, ...Object.values(dev.versions || {})];
+      let found = false;
+      for (const c of containers) {
+        if (!c || typeof c !== "object") continue;
+        for (const list of Object.values(c)) {
+          if (Array.isArray(list) && list.includes(tplKey)) { found = true; break; }
+        }
+        if (found) break;
+      }
+      if (found) out.add(devKey);
+    }
+    return Array.from(out).sort();
+  },
+
   _renderChooseTemplateRows() {
     if (!this._choose || !this.manifest) return "";
     const { devKey, section, search } = this._choose;
@@ -125,11 +145,16 @@ export const chooseViews = {
       if (q && !hay.includes(q)) continue;
 
       const catBadge = tpl.category ? ` · ${esc(tpl.category)}` : "";
+      const usedIn = this._templateUsedInDevices(tplKey, devKey);
+      const usedInHtml = usedIn.length
+        ? `<span class="hint" style="margin-left:6px;">используется в: ${esc(usedIn.slice(0, 3).join(", "))}${usedIn.length > 3 ? ", …" : ""}</span>`
+        : "";
       rows.push(`
         <div class="pick-row" data-tpl-key="${esc(tplKey)}" ${isUsed ? 'style="opacity:.55;cursor:default;"' : ""}>
           <span class="name">${esc(label)}</span>
           <span class="sig">${esc(tplKey)} · ${esc(sig)}</span>
           <span class="type badge">${esc(type)}${catBadge}</span>
+          ${usedInHtml}
           ${isUsed
             ? `<span class="badge">уже в секции</span>`
             : `<button class="small primary" onclick="event.stopPropagation(); this.getRootNode().host._confirmChooseTemplate('${esc(tplKey)}')">Добавить</button>`

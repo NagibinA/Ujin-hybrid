@@ -1,8 +1,13 @@
 // ui/views_device.js
-import { renderBase, renderVersions } from "./containers.js";
+import { renderBase, renderVersions, renderDeviceSectionFilter } from "./containers.js";
 import { esc } from "./helpers.js";
 
 export const deviceViews = {
+  _deviceSectionFilterInput(value) {
+    this.deviceSectionFilter = value || "";
+    if (this.currentDevice) this.renderContent();
+  },
+
   renderDevicePage(devKey) {
     const dev = this.manifest[devKey];
     const name = dev.device_name || devKey;
@@ -16,6 +21,7 @@ export const deviceViews = {
 
     const baseHtml = renderBase(this, devKey, dev);
     const versionsHtml = renderVersions(this, devKey, dev);
+    const sectionFilterHtml = renderDeviceSectionFilter(this, devKey);
 
     return `
       <div class="device-page">
@@ -61,6 +67,8 @@ export const deviceViews = {
             </div>
           </div>
         </div>
+
+        ${sectionFilterHtml}
 
         <div style="margin-top:10px;">
           <h3 style="font-size:14px;margin:8px 0;color:#1a6fd4;">BASE (общая часть)</h3>

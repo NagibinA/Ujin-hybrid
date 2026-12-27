@@ -50,17 +50,24 @@ export function renderTemplates(host) {
     host.templateTypeFilter || "",
     `this.getRootNode().host._tplFilterInput(this.value)`
   );
+  const onlyUnusedBtnClass = host.templateOnlyUnused ? "primary" : "";
+  const onlyBadDcBtnClass = host.templateOnlyBadDc ? "primary" : "";
 
   return `
     <div class="card">
       ${head}
       <div class="dev-body">
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-          <input class="search-input" style="flex:1; min-width:200px; margin:0;" type="text"
+          <input class="search-input" style="flex:1; min-width:180px; margin:0;" type="text"
             placeholder="Поиск по ключу / signal / типу / названию..."
             value="${esc(host.templateSearch || "")}"
             oninput="this.getRootNode().host._tplSearchInput(this.value)">
-          <div style="min-width:160px;">${typeSel}</div>
+          <div style="min-width:150px;">${typeSel}</div>
+          <button id="tpl-only-unused-btn" class="small ${onlyUnusedBtnClass}" title="Только неиспользуемые (usage=0)"
+            onclick="this.getRootNode().host._tplToggleOnlyUnused()">неиспользуемые</button>
+          <button id="tpl-only-bad-dc-btn" class="small ${onlyBadDcBtnClass}" title="Только с несовместимым device_class"
+            onclick="this.getRootNode().host._tplToggleOnlyBadDc()">несовместимый класс</button>
+          <button id="tpl-reset-filters-btn" class="small" onclick="this.getRootNode().host._tplResetFilters()">сбросить фильтры</button>
         </div>
         <div class="scroll-block" id="templates-list">
           ${host._renderTemplateItems()}
