@@ -114,6 +114,8 @@ export const listViews = {
         <b>Устройства</b>
         <span class="key">${keys.length}</span>
         <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openNewDevice()">создать устройство</button>
+        <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceExport()">выгрузить</button>
+        <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceImport()">загрузить из файла</button>
       </div>
     `;
 

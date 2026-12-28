@@ -381,6 +381,19 @@ export const templateActions = {
     } else if (field === "role") {
       if (value === "key") tpl.role = "key";
       else delete tpl.role;
+    } else if (field === "min" || field === "max" || field === "step") {
+      if (value === "" || value === null || value === undefined) {
+        delete tpl[field];
+      } else {
+        const n = Number(value);
+        if (!isNaN(n)) tpl[field] = n;
+      }
+    } else if (field === "value_map" || field === "options" || field === "features") {
+      const empty = value === "" || value === null || value === undefined
+        || (typeof value === "object" && Object.keys(value).length === 0)
+        || (Array.isArray(value) && value.length === 0);
+      if (empty) delete tpl[field];
+      else tpl[field] = value;
     } else if (value === "" && ["name", "name_key", "reason", "time_format", "reset_after", "utc"].includes(field)) {
       delete tpl[field];
     } else {

@@ -169,9 +169,29 @@ function _renderTemplateFields(host, tplKey, tpl) {
   if (has("unit")) fieldsHtml += `<div class="field"><label title="unit">Единица измерения</label>${renderSelect(UNITS, tpl.unit, `${upd},'unit',this.value)`)}</div>`;
   if (has("state_class")) fieldsHtml += `<div class="field"><label title="state_class">Класс состояния</label>${renderSelect(STATE_CLASSES, tpl.state_class, `${upd},'state_class',this.value)`)}</div>`;
 
-  if (has("value_map") && tpl.value_map) fieldsHtml += renderTemplateValueMap(host, tplKey, tpl);
-  if (has("options") && tpl.options) fieldsHtml += renderTemplateOptions(host, tplKey, tpl);
-  if (has("features") && tpl.features) fieldsHtml += renderClimateFeatures(host, null, null, null, null, null, tplKey, tpl.features);
+  // --- min / max / step ---
+  if (has("min")) fieldsHtml += `
+    <div class="field"><label title="min">min</label>
+      <input type="number" value="${esc(tpl.min ?? "")}"
+        onchange="${upd},'min', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+  if (has("max")) fieldsHtml += `
+    <div class="field"><label title="max">max</label>
+      <input type="number" value="${esc(tpl.max ?? "")}"
+        onchange="${upd},'max', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+  if (has("step")) fieldsHtml += `
+    <div class="field"><label title="step">step</label>
+      <input type="number" value="${esc(tpl.step ?? "")}"
+        onchange="${upd},'step', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+
+  if (has("value_map")) fieldsHtml += renderTemplateValueMap(host, tplKey, tpl);
+  if (has("options")) fieldsHtml += renderTemplateOptions(host, tplKey, tpl);
+  if (has("features")) fieldsHtml += renderClimateFeatures(host, null, null, null, null, null, tplKey, tpl.features || {});
 
   if (has("enabled_by")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "enabled_by", tpl.enabled_by, knownList);
   if (has("inverted_by")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "inverted_by", tpl.inverted_by, knownList);

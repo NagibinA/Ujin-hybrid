@@ -29,6 +29,8 @@ export const deviceViews = {
           <button class="small" onclick="this.getRootNode().host.closeDevice()">← Назад</button>
           <span class="page-title">${esc(name)}</span>
           <button class="small primary" onclick="this.getRootNode().host.openAddEntityMenu('${esc(devKey)}')">добавить сущность</button>
+          <button class="small" onclick="this.getRootNode().host.exportCurrentDevice('${esc(devKey)}')">выгрузить это устройство</button>
+          <button class="small" onclick="this.getRootNode().host.openDeviceImport()">загрузить из файла</button>
           <button class="small danger" onclick="this.getRootNode().host.deleteDevice('${esc(devKey)}')">✕ Удалить</button>
         </div>
 

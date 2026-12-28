@@ -149,7 +149,7 @@ export const TYPE_FIELDS = {
   ],
   binary_sensor: [
     "signal", "name", "name_key", "category", "icon",
-    "device_class", "reset_after", "enabled_by", "inverted_by", "cloud",
+    "device_class", "value_map", "reset_after", "enabled_by", "inverted_by", "cloud",
   ],
   switch: [
     "signal", "name", "name_key", "category", "icon",
