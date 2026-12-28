@@ -66,6 +66,10 @@ class UjinEditorPanel extends HTMLElement {
     this._tplImport = null;
     this._tplImportResult = null;
     this._lastTemplateImportSnapshot = null;
+    this._devExport = null;
+    this._devImport = null;
+    this._devImportResult = null;
+    this._lastDeviceImportSnapshot = null;
     this._dirty = false;
     this._beforeUnloadBound = false;
 
@@ -243,8 +247,7 @@ class UjinEditorPanel extends HTMLElement {
       <header>
         <span id="status" class="status-dot ok" title="Готов к работе">✓</span>
         <span class="spacer"></span>
-        <button id="save-reload" title="Сохранить базу и перезагрузить интеграцию">💾↻ Сохранить и перезагрузить</button>
-        <button id="save" class="primary">💾 Сохранить</button>
+        <button id="save" class="primary" title="Сохранить базу и перезагрузить интеграцию">💾 Сохранить</button>
       </header>
       <div class="tabs" id="tabs">
         <div class="tab" data-tab="devices">Устройства</div>
@@ -259,9 +262,7 @@ class UjinEditorPanel extends HTMLElement {
         <div id="content"></div>
       </div>
     `;
-    this.shadowRoot.getElementById("save").addEventListener("click", () => this.saveManifest());
-    const sr = this.shadowRoot.getElementById("save-reload");
-    if (sr) sr.addEventListener("click", () => this.saveAndReload());
+    this.shadowRoot.getElementById("save").addEventListener("click", () => this.saveAndReload());
 
     this.shadowRoot.querySelectorAll("#tabs .tab").forEach((el) => {
       el.addEventListener("click", () => this.setTab(el.getAttribute("data-tab")));
@@ -525,6 +526,23 @@ class UjinEditorPanel extends HTMLElement {
     }
     if (this.currentView === "template-import-result") {
       div.innerHTML = this.renderTemplateImportResultPage();
+      return;
+    }
+    if (this.currentView === "device-export") {
+      div.innerHTML = this.renderDeviceExportPage();
+      return;
+    }
+    if (this.currentView === "device-import") {
+      div.innerHTML = this.renderDeviceImportPage();
+      this._bindDeviceImportPage();
+      return;
+    }
+    if (this.currentView === "device-import-preview") {
+      div.innerHTML = this.renderDeviceImportPreviewPage();
+      return;
+    }
+    if (this.currentView === "device-import-result") {
+      div.innerHTML = this.renderDeviceImportResultPage();
       return;
     }
     if (this.currentView === "add-entity") {
