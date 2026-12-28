@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.3",
-    "created": "2026-12-27",
-    "integration_version": "4.10.5"
+    "manifest_version": "4.6",
+    "created": "2026-12-28",
+    "integration_version": "4.10.6"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -44,28 +44,10 @@
       "icon": "mdi:card-text-outline",
       "text": true
     },
-    "BLE_TYPE_ALT": {
-      "type": "sensor",
-      "signal": "ble-type",
-      "name_key": "ble_type",
-      "category": "diagnostic",
-      "icon": "mdi:bluetooth",
-      "text": true
-    },
     "RSSI": {
       "type": "sensor",
       "signal": "rssi",
       "name_key": "sensor_rssi",
-      "category": "diagnostic",
-      "device_class": "SIGNAL_STRENGTH",
-      "unit": "dBm",
-      "state_class": "MEASUREMENT",
-      "icon": ""
-    },
-    "RSSI_ALT": {
-      "type": "sensor",
-      "signal": "rssi",
-      "name_key": "rssi",
       "category": "diagnostic",
       "device_class": "SIGNAL_STRENGTH",
       "unit": "dBm",
@@ -108,16 +90,6 @@
       "enabled_by": "term-en",
       "cloud": true
     },
-    "TERM_NO_ENABLE": {
-      "type": "sensor",
-      "signal": "term",
-      "name_key": "term",
-      "category": "main",
-      "device_class": "TEMPERATURE",
-      "unit": "°C",
-      "state_class": "MEASUREMENT",
-      "cloud": true
-    },
     "TERM_SEX": {
       "type": "sensor",
       "signal": "term-sex",
@@ -140,16 +112,6 @@
       "enabled_by": "term-en",
       "cloud": true
     },
-    "HUM_NO_ENABLE": {
-      "type": "sensor",
-      "signal": "hum",
-      "name_key": "hum",
-      "category": "main",
-      "device_class": "HUMIDITY",
-      "unit": "%",
-      "state_class": "MEASUREMENT",
-      "cloud": true
-    },
     "LUX": {
       "type": "sensor",
       "signal": "lux",
@@ -161,32 +123,12 @@
       "enabled_by": "lux-en",
       "cloud": true
     },
-    "LUX_NO_ENABLE": {
-      "type": "sensor",
-      "signal": "lux",
-      "name_key": "lux",
-      "category": "main",
-      "device_class": "ILLUMINANCE",
-      "unit": "lx",
-      "state_class": "MEASUREMENT"
-    },
     "CO2": {
       "type": "sensor",
       "signal": "co2",
       "name_key": "co2",
       "category": "main",
-      "device_class": "CO2",
-      "unit": "ppm",
-      "state_class": "MEASUREMENT",
-      "enabled_by": "qua-en",
-      "cloud": true
-    },
-    "CO2_PPM": {
-      "type": "sensor",
-      "signal": "co2",
-      "name_key": "co2",
-      "category": "main",
-      "device_class": "",
+      "device_class": "carbon_dioxide",
       "unit": "ppm",
       "state_class": "MEASUREMENT",
       "enabled_by": "qua-en",
@@ -197,16 +139,6 @@
       "signal": "tvoc",
       "name_key": "tvoc",
       "category": "main",
-      "state_class": "MEASUREMENT",
-      "enabled_by": "qua-en",
-      "cloud": true
-    },
-    "TVOC_PPB": {
-      "type": "sensor",
-      "signal": "tvoc",
-      "name_key": "tvoc",
-      "category": "main",
-      "device_class": "",
       "unit": "ppb",
       "state_class": "MEASUREMENT",
       "enabled_by": "qua-en",
@@ -238,15 +170,6 @@
       "name_key": "noise_db",
       "category": "main",
       "device_class": "SOUND_PRESSURE",
-      "unit": "dB",
-      "state_class": "MEASUREMENT"
-    },
-    "NOISE_DB_MIC": {
-      "type": "sensor",
-      "signal": "noise-db",
-      "name_key": "noise_db",
-      "category": "main",
-      "device_class": "SIGNAL_STRENGTH",
       "unit": "dB",
       "state_class": "MEASUREMENT",
       "enabled_by": "mic-en"
@@ -402,14 +325,6 @@
       "device_class": "MOTION",
       "enabled_by": "pir-en",
       "cloud": true
-    },
-    "PIR_NO_CLOUD": {
-      "type": "binary_sensor",
-      "signal": "pir",
-      "name_key": "pir",
-      "category": "main",
-      "device_class": "MOTION",
-      "enabled_by": ""
     },
     "PUSH_T1": {
       "type": "binary_sensor",
@@ -1208,7 +1123,8 @@
       "name": "Время движения",
       "category": "diagnostic",
       "text": true,
-      "timestamp": true
+      "timestamp": true,
+      "utc": "time-utc"
     },
     "IN1T": {
       "type": "sensor",
@@ -1282,7 +1198,7 @@
     "photo": "/local/ujin/sensor_rf.jpg"
   },
   "dinrelay_m4": {
-    "device_name": "DIN-реле 2 канала",
+    "device_name": "Connect-DIN",
     "manufacturer": "Ujin",
     "model": "dinrelay_m4",
     "base": {
@@ -1319,7 +1235,7 @@
     "photo": "/local/ujin/dinrelay_m4.png"
   },
   "ujin_zdm_m2": {
-    "device_name": "Диммер Ujin Lume",
+    "device_name": "Lume m2",
     "manufacturer": "Ujin",
     "model": "ujin-zdm-m2",
     "base": {
@@ -1341,17 +1257,22 @@
         "PIR",
         "PUSH_TIME1",
         "PUSH_TIME2",
-        "UPDATE_AVAILABLE",
-        "LEAK_ALARM"
+        "LEAK_ALARM",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "TERM",
         "HUM",
         "LUX",
-        "PUSH_W2",
-        "PUSH_W1",
+        "CO2",
+        "TVOC",
+        "AIR_PRESSURE",
+        "AIR_IAQ",
         "NOISE_DB",
+        "PUSH_W1",
+        "PUSH_W2",
+        "BRD_TERM",
         "PIR_TIME"
       ],
       "numbers": [
@@ -1396,7 +1317,7 @@
     "photo": "/local/ujin/ujin-zdm-m2.jpg"
   },
   "ujin_zdm_m1": {
-    "device_name": "Диммер Ujin Lume",
+    "device_name": "Lume m1",
     "manufacturer": "Ujin",
     "model": "ujin-zdm-m1",
     "base": {
@@ -1405,6 +1326,7 @@
         "REG_DMX_A2",
         "IN1_INV",
         "IN2_INV",
+        "Z_JOIN",
         "BT_DBL"
       ],
       "binary_sensors": [
@@ -1412,10 +1334,11 @@
         "PUSH_T2",
         "PIR",
         "PUSH_TIME1",
-        "PUSH_TIME2"
+        "PUSH_TIME2",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "TERM",
         "HUM",
         "LUX",
@@ -1423,10 +1346,15 @@
         "TVOC",
         "AIR_PRESSURE",
         "AIR_IAQ",
+        "NOISE_DB",
+        "PUSH_W1",
+        "PUSH_W2",
+        "BRD_TERM",
         "PIR_TIME"
       ],
       "numbers": [
-        "LED_BRIGHT"
+        "LED_BRIGHT",
+        "COFF_TERM"
       ],
       "lights": [
         "LAMP_A1",
@@ -1461,7 +1389,7 @@
     }
   },
   "ujin_zld_m1": {
-    "device_name": "Контроллер протечки Ujin Aqua",
+    "device_name": "Aqua",
     "manufacturer": "Ujin",
     "model": "ujin-zld-m1",
     "base": {
@@ -1478,6 +1406,7 @@
       ],
       "sensors": [
         "RSSI",
+        "BRD_TERM",
         "LD_BRK"
       ],
       "numbers": [
@@ -1497,7 +1426,7 @@
     "photo": "/local/ujin/ujin-zld-m1.jpg"
   },
   "ujin_potato_trm_m1": {
-    "device_name": "Термостат Ujin Heat",
+    "device_name": "Heat EKF",
     "manufacturer": "Ujin",
     "model": "ujin-potato-trm-m1",
     "base": {
@@ -1505,15 +1434,28 @@
         "KID_BL",
         "RELE_INV",
         "CAPT_IR_RAW",
+        "Z_JOIN",
         "EN_MIC"
       ],
+      "binary_sensors": [
+        "UPDATE_AVAILABLE"
+      ],
       "sensors": [
+        "RSSI",
         "TERM",
         "TERM_SEX",
-        "BRD_TERM",
-        "RSSI",
         "TREG_ERR",
-        "LUX"
+        "HUM",
+        "LUX",
+        "CO2",
+        "TVOC",
+        "AIR_PRESSURE",
+        "AIR_IAQ",
+        "NOISE_DB",
+        "PUSH_W1",
+        "PUSH_W2",
+        "BRD_TERM",
+        "PIR_TIME"
       ],
       "numbers": [
         "BR_LCD",
@@ -1527,16 +1469,13 @@
       ],
       "buttons": [
         "RESET"
-      ],
-      "binary_sensors": [
-        "UPDATE_AVAILABLE"
       ]
     },
     "versions": {},
     "photo": "/local/ujin/ujin-potato-trm-m1.jpg"
   },
   "ujin_potato_ms_m1": {
-    "device_name": "Мультисенсор Ujin",
+    "device_name": "Pulse EKF",
     "manufacturer": "Ujin",
     "model": "ujin-potato-ms-m1",
     "base": {
@@ -1545,24 +1484,31 @@
         "EN_BZ_ALT",
         "KID_BL",
         "BPS",
+        "Z_JOIN",
         "EN_MIC"
       ],
       "binary_sensors": [
-        "PIR",
         "PUSH_T1",
-        "PUSH_T2"
+        "PUSH_T2",
+        "PIR",
+        "PUSH_TIME1",
+        "PUSH_TIME2",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "CO2",
-        "AIR_PRESSURE",
-        "AIR_IAQ",
-        "TVOC",
+        "RSSI",
         "TERM",
         "HUM",
         "LUX",
-        "NOISE_DB_MIC",
+        "CO2",
+        "TVOC",
+        "AIR_PRESSURE",
+        "AIR_IAQ",
+        "NOISE_DB",
+        "PUSH_W1",
+        "PUSH_W2",
         "BRD_TERM",
-        "RSSI_ALT"
+        "PIR_TIME"
       ],
       "numbers": [
         "LED_BRIGHT"
@@ -1580,7 +1526,7 @@
     "versions": {}
   },
   "ujin_potato_dm_m1": {
-    "device_name": "Диммер Ujin Potato DM",
+    "device_name": "Lume EKF",
     "manufacturer": "Ujin",
     "model": "ujin-potato-dm-m1",
     "base": {
@@ -1593,15 +1539,19 @@
         "CAPT_IR_RAW",
         "IN1_INV",
         "IN2_INV",
+        "Z_JOIN",
         "BT_DBL"
       ],
       "binary_sensors": [
-        "PIR",
         "PUSH_T1",
-        "PUSH_TIME2"
+        "PUSH_T2",
+        "PIR",
+        "PUSH_TIME1",
+        "PUSH_TIME2",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "TERM",
         "HUM",
         "LUX",
@@ -1609,9 +1559,10 @@
         "TVOC",
         "AIR_PRESSURE",
         "AIR_IAQ",
-        "NOISE_DB_MIC",
-        "BRD_TERM",
+        "NOISE_DB",
         "PUSH_W1",
+        "PUSH_W2",
+        "BRD_TERM",
         "PIR_TIME"
       ],
       "numbers": [
@@ -1635,7 +1586,7 @@
     "versions": {}
   },
   "ujin_potato_id_m1": {
-    "device_name": "Диммер Ujin Potato ID",
+    "device_name": "Lume-in",
     "manufacturer": "Ujin",
     "model": "ujin-potato-id-m1",
     "base": {
@@ -1648,10 +1599,11 @@
       ],
       "binary_sensors": [
         "IN1",
-        "IN2"
+        "IN2",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "BRD_TERM"
       ],
       "lights": [
@@ -1660,21 +1612,27 @@
       ],
       "buttons": [
         "RESET"
+      ],
+      "selects": [
+        "TPS1",
+        "TPS2"
       ]
     },
     "versions": {}
   },
   "int_switch_m4": {
-    "device_name": "Коммутатор встраиваемый Ujin Connect-in",
+    "device_name": "Connect-in",
     "manufacturer": "Ujin",
     "model": "int_switch_m4",
     "base": {
       "switches": [
         "RELE1",
+        "LKW_FLAG",
         "IN1_INV"
       ],
       "binary_sensors": [
-        "IN1_SIMPLE"
+        "IN1_SIMPLE",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
         "RSSI_ALT",
@@ -1693,7 +1651,7 @@
     "versions": {}
   },
   "ujin_potato_ld_m1": {
-    "device_name": "Контроллер протечки Ujin Potato LD",
+    "device_name": "Aqua EKF",
     "manufacturer": "Ujin",
     "model": "ujin-potato-ld-m1",
     "base": {
@@ -1702,18 +1660,16 @@
         "KID_BL",
         "RELE_W_INV",
         "BPS",
-        "EN_MIC",
         "WET_CLEAN"
       ],
       "binary_sensors": [
         "LEAK_ALARM",
         "LEAK_INT",
-        "PUSH_TIME2"
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "BRD_TERM",
-        "PUSH_W1",
         "LD_BRK"
       ],
       "numbers": [
@@ -1733,7 +1689,7 @@
     "versions": {}
   },
   "msensor_m32": {
-    "device_name": "Мультисенсор Ujin",
+    "device_name": "Pulse",
     "manufacturer": "Ujin",
     "model": "msensor_m32",
     "base": {
@@ -1741,6 +1697,7 @@
         "LED_ADPT",
         "KID_BL",
         "EN_ARM",
+        "Z_JOIN",
         "EN_BZ_ALT"
       ],
       "binary_sensors": [
@@ -1748,15 +1705,22 @@
         "PUSH_TIME1",
         "PUSH_TIME2",
         "PUSH_T2",
-        "PUSH_T1"
+        "PUSH_T1",
+        "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
+        "RSSI",
         "TERM",
         "HUM",
         "LUX",
         "CO2",
         "TVOC",
+        "AIR_PRESSURE",
+        "AIR_IAQ",
+        "NOISE_DB",
+        "PUSH_W1",
+        "PUSH_W2",
+        "BRD_TERM",
         "PIR_TIME"
       ],
       "numbers": [
@@ -1779,7 +1743,7 @@
         "KID_BL"
       ],
       "sensors": [
-        "BLE_TYPE_ALT",
+        "BLE_TYPE",
         "LQI",
         "TERM",
         "TREG_AIR"
@@ -1797,7 +1761,7 @@
     "versions": {}
   },
   "sdimmer_m32": {
-    "device_name": "Диммер",
+    "device_name": "Lume",
     "manufacturer": "Ujin",
     "model": "sdimmer_m32",
     "base": {
@@ -1806,18 +1770,17 @@
         "LED_ADPT",
         "EN_ARM",
         "BT_DBL",
+        "CAPT_IR_RAW",
         "REG_DMX_A1",
-        "REG_DMX_A2",
-        "CAPT_IR_RAW"
+        "REG_DMX_A2"
       ],
       "binary_sensors": [
-        "PIR",
-        "UPDATE_AVAILABLE"
+        "PIR"
       ],
       "sensors": [
-        "TERM_NO_ENABLE",
-        "HUM_NO_ENABLE",
-        "LUX_NO_ENABLE",
+        "TERM",
+        "HUM",
+        "LUX",
         "RSSI_ALT",
         "TVOC_PPB",
         "CO2_PPM",
@@ -1934,7 +1897,7 @@
     "versions": {}
   },
   "termostat_m4": {
-    "device_name": "termostat_m4",
+    "device_name": "Heat",
     "manufacturer": "Ujin",
     "model": "termostat_m4",
     "base": {
