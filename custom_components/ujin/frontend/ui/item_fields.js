@@ -85,6 +85,8 @@ function renderRefInline(host, devKey, containerType, versionId, sec, index, ref
     inverted_by: "Инвертируется по",
     brightness_max_key: "Ключ макс. яркости",
     alarm_key: "Ключ тревоги",
+    position_signal: "Сигнал позиции",
+    tilt_signal: "Сигнал наклона",
   };
   const label = labels[field] || field;
 
@@ -198,6 +200,22 @@ export function renderStandardFields(host, devKey, containerType, versionId, sec
   if (has("inverted_by")) html += renderRefInline(host, devKey, containerType, versionId, sec, index, refName, "inverted_by", item.inverted_by, knownList);
   if (has("brightness_max_key")) html += renderRefInline(host, devKey, containerType, versionId, sec, index, refName, "brightness_max_key", item.brightness_max_key, knownList);
   if (has("alarm_key")) html += renderRefInline(host, devKey, containerType, versionId, sec, index, refName, "alarm_key", item.alarm_key, knownList);
+
+  // --- cover: позиция и наклон ---
+  if (has("position_signal")) html += renderRefInline(host, devKey, containerType, versionId, sec, index, refName, "position_signal", item.position_signal, knownList);
+  if (has("position_max")) html += `
+    <div class="field"><label title="position_max">position_max</label>
+      <input type="number" value="${esc(item.position_max ?? "")}" placeholder="например, 100"
+        onchange="${upd},'position_max', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+  if (has("tilt_signal")) html += renderRefInline(host, devKey, containerType, versionId, sec, index, refName, "tilt_signal", item.tilt_signal, knownList);
+  if (has("tilt_max")) html += `
+    <div class="field"><label title="tilt_max">tilt_max</label>
+      <input type="number" value="${esc(item.tilt_max ?? "")}" placeholder="например, 100"
+        onchange="${upd},'tilt_max', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
 
   if (has("text")) html += `<div class="field"><label title="text">Текст</label><input type="checkbox" ${item.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>`;
   if (has("timestamp")) html += `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${item.timestamp ? "checked" : ""} onchange="${upd},'timestamp',this.checked)"></div>`;

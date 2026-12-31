@@ -30,14 +30,8 @@ export const listViews = {
     const tab = this.currentTab || "devices";
 
     if (tab === "help") {
-      div.innerHTML = `
-        <div class="device-page">
-          <div class="page-actions">
-            <span class="page-title">Справка</span>
-          </div>
-          <div class="help-body">${HELP_HTML}</div>
-        </div>
-      `;
+      div.innerHTML = this.renderHelpPage();
+      this._bindHelpPage();
       return;
     }
 
@@ -113,9 +107,9 @@ export const listViews = {
         <span class="tri">${collapsed ? "▶" : "▼"}</span>
         <b>Устройства</b>
         <span class="key">${keys.length}</span>
-        <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openNewDevice()">создать устройство</button>
-        <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceExport()">выгрузить</button>
-        <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceImport()">загрузить из файла</button>
+        <button class="ui-filter-btn primary" onclick="event.stopPropagation(); this.getRootNode().host.openNewDevice()">создать устройство</button>
+        <button class="ui-filter-btn" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceExport()">выгрузить</button>
+        <button class="ui-filter-btn" onclick="event.stopPropagation(); this.getRootNode().host.openDeviceImport()">загрузить из файла</button>
       </div>
     `;
 

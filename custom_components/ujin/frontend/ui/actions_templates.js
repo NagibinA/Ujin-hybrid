@@ -8,6 +8,26 @@ export const templateActions = {
     this.renderTemplates();
   },
 
+  openTemplateFromDevice(tplKey) {
+    if (!tplKey) return;
+    this.currentTab = "templates";
+    this.currentView = null;
+    this.currentDevice = null;
+    this._choose = null;
+    this._draft = null;
+    this.openTemplates.add(tplKey);
+    this.renderContent();
+    // Прокрутить к шаблону после рендера
+    setTimeout(() => {
+      const root = this.shadowRoot;
+      if (!root) return;
+      const el = root.querySelector(`[data-tpl-key="${CSS.escape(tplKey)}"]`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 0);
+  },
+
   toggleTemplate(tplKey) {
     if (this.openTemplates.has(tplKey)) this.openTemplates.delete(tplKey);
     else this.openTemplates.add(tplKey);
@@ -88,7 +108,6 @@ export const templateActions = {
       button: "#eceff1",
       select: "#e8eaf6",
       number: "#fce4ec",
-      text: "#f1f8e9",
       cover: "#fbe9e7",
     };
     return colors[type] || "#e2e8f0";
@@ -171,7 +190,7 @@ export const templateActions = {
           const fieldsHtml = isOpen ? this._renderTemplateFieldsWithUsage(tplKey, tpl) : "";
 
           body += `
-            <div class="item">
+            <div class="item" data-tpl-key="${esc(tplKey)}">
               <div class="item-head" onclick="this.getRootNode().host.toggleTemplate('${tplKey}')">
                 <span class="tri">${isOpen ? "▼" : "▶"}</span>
                 <span class="sig">${tplKey}</span>
@@ -381,7 +400,8 @@ export const templateActions = {
     } else if (field === "role") {
       if (value === "key") tpl.role = "key";
       else delete tpl.role;
-    } else if (field === "min" || field === "max" || field === "step") {
+    } else if (field === "min" || field === "max" || field === "step"
+               || field === "position_max" || field === "tilt_max") {
       if (value === "" || value === null || value === undefined) {
         delete tpl[field];
       } else {

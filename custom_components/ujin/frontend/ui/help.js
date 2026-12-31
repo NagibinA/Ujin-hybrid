@@ -1,9 +1,65 @@
 // ui/help.js
 export const HELP_CSS = `
-.help-scroll {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-  padding-right: 10px;
+.help-toc {
+  border: 1px solid #dfe6ec;
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.help-toc-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: #1f3b57;
+  margin-bottom: 6px;
+}
+.help-toc ul {
+  margin: 0;
+  padding-left: 18px;
+  columns: 2;
+  column-gap: 24px;
+}
+.help-toc li {
+  font-size: 13px;
+  line-height: 1.6;
+  break-inside: avoid;
+}
+.help-toc a {
+  color: #1a6fd4;
+  text-decoration: none;
+}
+.help-toc a:hover {
+  text-decoration: underline;
+}
+.help-section {
+  border: 1px solid #dfe6ec;
+  border-radius: 8px;
+  background: #fff;
+  margin: 10px 0;
+  padding: 0 12px 4px;
+}
+.help-section > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a6fd4;
+  padding: 8px 0;
+  list-style: none;
+  outline: none;
+}
+.help-section > summary::-webkit-details-marker {
+  display: none;
+}
+.help-section > summary::before {
+  content: "▶ ";
+  font-size: 11px;
+  color: #5c6b7a;
+}
+.help-section[open] > summary::before {
+  content: "▼ ";
+}
+.help-section > summary:hover {
+  color: #155cb0;
 }
 .help .ex {
   border: 1px solid #dfe6ec;
@@ -36,68 +92,87 @@ export const HELP_CSS = `
 .help .ex-result b { color: #2e7d32; }
 `;
 
+// Оглавление: пары [якорь, заголовок]
+const HELP_TOC = [
+  ["tabs", "Вкладки редактора"],
+  ["templates", "Шаблоны"],
+  ["tpl-fields", "Поля шаблона: какие показывать"],
+  ["names", "Имя сущности и переводы"],
+  ["categories", "Категории сущностей"],
+  ["fields", "Поля шаблона и сущности — что и зачем"],
+  ["flags", "Галочки и флаги: что произойдёт при включении"],
+  ["data-fields", "Поля данных: что меняют"],
+  ["tpl-io", "Экспорт и импорт шаблонов"],
+  ["examples", "Примеры из базы устройств"],
+  ["sections", "Секции и версии"],
+  ["modules", "Модули"],
+  ["inbox", "Данные для обработки (импорт инбокса)"],
+  ["backups", "Резервные копии"],
+  ["signal-hints", "База ключей"],
+  ["notifications", "Уведомления о неизвестных устройствах"],
+];
+
+function tocHtml() {
+  const items = HELP_TOC.map(([id, title]) =>
+    `<li><a href="#help-${id}" data-help-jump="${id}">${title}</a></li>`
+  ).join("");
+  return `
+    <div class="help-toc">
+      <div class="help-toc-title">Оглавление</div>
+      <ul>${items}</ul>
+    </div>
+  `;
+}
+
+function section(id, title, bodyHtml, open = true) {
+  return `
+    <details class="help-section" id="help-${id}" ${open ? "open" : ""}>
+      <summary>${title}</summary>
+      <div class="help-section-body">${bodyHtml}</div>
+    </details>
+  `;
+}
+
 export const HELP_HTML = `
 <div class="help-scroll">
 <h2>Ujin Editor — справка</h2>
+${tocHtml()}
 
-<h3>Вкладки редактора</h3>
+${section("tabs", "Вкладки редактора", `
 <ul>
-  <li><b>Устройства</b> — список устройств базы; у каждого: имя, модель, фото, модули, секции base/versions, кнопки «добавить сущность», «открыть», «удалить». Над списком — поиск по ключу/имени/модели.</li>
-  <li><b>Шаблоны</b> — общие описания сущностей (сигнал → тип/класс/единица/иконка). Один шаблон можно использовать в нескольких устройствах. Есть поиск, фильтр по типу, группировка по типу, фильтры «неиспользуемые»/«несовместимый класс».</li>
+  <li><b>Устройства</b> — список устройств базы; у каждого: имя, модель, фото, модули, секции base/versions, кнопки «добавить сущность», «открыть», «удалить».</li>
+  <li><b>Шаблоны</b> — общие описания сущностей (сигнал → тип/класс/единица/иконка). Один шаблон можно использовать в нескольких устройствах.</li>
   <li><b>Модули</b> — таблица кодов <code>m</code> (из <code>ext_mod</code>) → модель устройства.</li>
   <li><b>База ключей</b> — справочник известных сигналов: тип, название, описание, device_class, unit и т.п. Используется при импорте и автоподстановке в форме шаблона.</li>
   <li><b>Данные для обработки</b> — файлы инбокса (<code>config/ujin_inbox/*.json</code>): просмотр, предпросмотр импорта, перенос сигналов, загрузка/удаление файлов.</li>
   <li><b>Резервные копии</b> — сохранение базы устройств на диск, загрузка из файла с просмотром, список автоматических копий, восстановление и удаление.</li>
   <li><b>Справка</b> — этот документ.</li>
 </ul>
+`)}
 
-<h3>Шаблоны</h3>
+${section("templates", "Шаблоны", `
 <p>Шаблон описывает сущность: <code>type</code>, <code>signal</code>, <code>name</code>/<code>name_key</code>,
 <code>category</code>, <code>icon</code>, <code>device_class</code>, <code>unit</code>, <code>state_class</code>.
 Шаблон можно использовать в нескольких устройствах — правка шаблона меняет все.</p>
-<p>При выборе шаблона для устройства (кнопка «из существующего шаблона») показываются только шаблоны,
-совместимые с выбранной секцией: например, для секции <code>binary_sensors</code> — только
-<code>type: binary_sensor</code>, для <code>climate</code> — только <code>climate</code> и т.д.
-Для секции <code>meters</code> допустимы и <code>sensor</code>, и <code>meter</code>.
-В строке шаблона показывается, в каких ещё устройствах он уже используется («используется в: …»), чтобы не дублировать.</p>
+`)}
 
-<h3>Список шаблонов: поиск, фильтры, группировка</h3>
-<ul>
-  <li><b>Поиск</b> — по ключу / signal / типу / названию.</li>
-  <li><b>Фильтр по типу</b> — select: все / sensor / binary_sensor / switch / …</li>
-  <li><b>Группировка по типу</b> — список разбит на сворачиваемые группы («sensor (42)», «binary_sensor (25)», …); клик по заголовку группы сворачивает/разворачивает её.</li>
-  <li><b>Кнопка «неиспользуемые»</b> — показать только шаблоны с usage=0 (нигде не используются). Активная кнопка подсвечивается.</li>
-  <li><b>Кнопка «несовместимый класс»</b> — показать только шаблоны, у которых <code>device_class</code> не для их типа (будет сброшен при сборке).</li>
-  <li><b>Кнопка «сбросить фильтры»</b> — снимает поиск, фильтр типа и оба фильтра-переключателя.</li>
-  <li><b>Бейдж <code>bad dc</code></b> — у шаблонов с несовместимым <code>device_class</code> (видно и без фильтра).</li>
-  <li><b>Бейдж <code>×N</code></b> — число использований; клик по нему показывает список устройств/секций/версий, где шаблон используется.</li>
-  <li><b>Бейджи <code>disabled</code>, <code>key</code></b> — флаг «не создавать сущность» и <code>role: key</code>.</li>
-</ul>
-
-<h3>Поля шаблона: какие показывать</h3>
+${section("tpl-fields", "Поля шаблона: какие показывать", `
 <ul>
   <li>По умолчанию форма шаблона показывает только поля, релевантные выбранному <code>type</code>
     (из карты «поля по типам»): у <code>sensor</code> нет <code>brightness_max_key</code>,
     у <code>binary_sensor</code> есть <code>reset_after</code>, у <code>light</code> — <code>brightness_max_key</code>,
     у <code>valve</code> — <code>alarm_key</code>, у <code>number</code> — <code>min/max/step</code>,
-    у <code>select</code> — <code>options</code>, у <code>climate</code> — <code>features</code>.</li>
+    у <code>select</code> — <code>options</code>, у <code>climate</code> — <code>features</code>,
+    у <code>cover</code> — <code>position_signal/position_max/tilt_signal/tilt_max</code>.</li>
   <li>Чипы со списком полей по умолчанию скрыты. Кнопка <b>«показать все поля»</b> раскрывает полный список
-    (все 25 полей) — можно отмечать/снимать любые; кнопка меняется на <b>«скрыть остальные поля»</b>.</li>
+    (все поля) — можно отмечать/снимать любые; кнопка меняется на <b>«скрыть остальные поля»</b>.</li>
   <li>После скрытия чипов, если среди активных остались поля вне набора текущего типа,
     под кнопками появляется предупреждение <b>«Включены нестандартные поля: …»</b> — чтобы они не потерялись.</li>
   <li>Кнопка <b>«сбросить к типу»</b> удаляет индивидуальный набор полей — шаблон снова показывает набор по типу.</li>
 </ul>
+`)}
 
-<h3>Ключ шаблона (переименование)</h3>
-<p>Поле <b>«Ключ шаблона»</b> в форме шаблона редактируемое. При смене ключа:
-ссылки на шаблон во всех устройствах (base и versions) обновляются на новый ключ;
-проверяется латиница (A-Z, a-z, 0-9, _) и что новый ключ не занят. После переименования старый ключ исчезает.</p>
-
-<h3>Удаление шаблона</h3>
-<p>При удалении используемого шаблона спрашивается подтверждение и показывается список мест использования;
-ссылки удаляются из всех секций (включая несколько ссылок в одной секции — удаляются с конца, индексы не съезжают).</p>
-
-<h3>Имя сущности и переводы</h3>
+${section("names", "Имя сущности и переводы", `
 <ul>
   <li>Если задан <code>name</code> — используется он.</li>
   <li>Если <code>name</code> пуст, а <code>name_key</code> задан — берётся перевод из <code>strings.json</code>/<code>ru.json</code>.</li>
@@ -110,8 +185,9 @@ export const HELP_HTML = `
 </ul>
 <p>Оба читаются при открытии шаблона. Редактор никогда не пишет русский текст в <code>strings.json</code> — файлы разделены:
 API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <code>ru</code>).</p>
+`)}
 
-<h3>Категории сущностей</h3>
+${section("categories", "Категории сущностей", `
 <ul>
   <li><code>main</code> — обычная сущность, видна на карточке устройства по умолчанию. Пример: <code>TERM</code>, <code>RELE1</code>.</li>
   <li><code>config</code> — настройка: попадает в раздел «Конфигурация» на карточке устройства в HA.
@@ -121,12 +197,12 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
   <li><code>diagnostic</code> — диагностика. Для сенсоров разрешена.
     Примеры: <code>RSSI</code> (уровень сигнала), <code>BRD_TERM</code> (температура платы), <code>LD_BRK</code> (число датчиков протечки).</li>
 </ul>
+`)}
 
-<h3>Поля шаблона и сущности — что и зачем</h3>
-
+${section("fields", "Поля шаблона и сущности — что и зачем", `
 <p><b>Основное</b></p>
 <ul>
-  <li><code>type</code> — платформа HA: <code>sensor</code>, <code>binary_sensor</code>, <code>switch</code>, <code>light</code>, <code>valve</code>, <code>climate</code>, <code>button</code>, <code>select</code>, <code>number</code>, <code>text</code>, <code>cover</code>. Плюс внутренний псевдо-тип <code>meter</code> (см. ниже).</li>
+  <li><code>type</code> — платформа HA: <code>sensor</code>, <code>binary_sensor</code>, <code>switch</code>, <code>light</code>, <code>valve</code>, <code>climate</code>, <code>button</code>, <code>select</code>, <code>number</code>, <code>cover</code>.</li>
   <li><code>signal</code> — ключ сигнала в пакете устройства (<code>term</code>, <code>hum</code>, <code>rele1</code>, <code>push-w1</code>); вложенный ключ пишется через точку: <code>z-data.model</code> в шаблоне <code>Z_MODEL</code>.</li>
   <li><code>name</code> — человекочитаемое имя; если пусто — используется перевод по <code>name_key</code>.</li>
   <li><code>name_key</code> — ключ перевода; подставляется, если <code>name</code> пуст (например, <code>name_key: "term"</code> → «Температура воздуха»).</li>
@@ -142,41 +218,18 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
   <li><code>state_class</code> — <code>MEASUREMENT</code> (текущее значение: температура, RSSI, яркость), <code>TOTAL</code>/<code>TOTAL_INCREASING</code> (счётчики: энергия, вода).</li>
   <li><code>value_map</code> — словарь «значение → подпись». Пример <code>SYS_MODE</code>: 0 → «Антизамерзание», 1 → «Автоматический», 2 → «Ручной». Пример <code>BTN_C1</code>: 1 → «1 нажатие», …, 128 → «Более 4 нажатий».</li>
   <li><code>options</code> — варианты для <code>select</code>. Пример <code>TPS1</code>: 0 — «Не использовать», 1 — «Стандартный», 2 — «Проходной», 3 — «Без фиксации замыкающий», 4 — «Без фиксации размыкающий». Пример <code>LEDSTAT_ON</code>: числовые коды цвета (4294967295 → «Белый», 4294901760 → «Красный», 4278190080 → «Выключен»).</li>
-  <li><code>features</code> — для <code>climate</code>: target/current/mode/preset, статические лимиты (<code>min_temp</code>, <code>max_temp</code>, <code>temperature_step</code>), лимиты по сигналам (<code>*_signal</code>), лимиты по пресетам (<code>preset[i].min_temp/max_temp/temperature_step</code>), обратная связь <code>action_signal</code>/<code>action_on</code>/<code>action_off</code>.</li>
+  <li><code>features</code> — для <code>climate</code>: target/current/mode/preset, а также лимиты (<code>min_temp</code>, <code>max_temp</code>, <code>temperature_step</code>, <code>*_signal</code>) и обратная связь <code>action_signal</code>/<code>action_on</code>/<code>action_off</code> (см. <code>THERMOSTAT</code> и <code>climate.py</code>).</li>
   <li><code>min</code>/<code>max</code>/<code>step</code> — диапазон для <code>number</code>. Примеры: <code>HYST</code> 0–10 шаг 0.5; <code>LED_BRIGHT</code> 0–50; <code>BR_LCD</code> 0–100; <code>COFF_TERM</code> от −50 до 50 (коррекция температуры может быть отрицательной); <code>PIR_SEN</code> 0–100 (чувствительность PIR).</li>
+  <li><code>position_signal</code>, <code>position_max</code>, <code>tilt_signal</code>, <code>tilt_max</code> — для <code>cover</code>: сигнал позиции и её максимум, сигнал наклона и его максимум.</li>
 </ul>
+`)}
 
-<h3>device_class: что допустимо по типам</h3>
-<p>У каждого типа свой набор допустимых <code>device_class</code> (совпадает с перечислениями HA):</p>
-<ul>
-  <li><b>sensor</b> — <code>SensorDeviceClass</code> (temperature, humidity, battery, signal_strength, carbon_dioxide, pressure, illuminance, timestamp, …);</li>
-  <li><b>binary_sensor</b> — <code>BinarySensorDeviceClass</code> (motion, moisture, window, opening, problem, connectivity, door, garage_door, heat, cold, lock, plug, presence, running, safety, smoke, sound, tamper, battery, battery_charging, update, vibration, …);</li>
-  <li><b>cover</b> — <code>CoverDeviceClass</code> (awning, blind, curtain, damper, door, garage, garage_door, gate, shade, shutter, window);</li>
-  <li><b>switch / light / climate / button / select / number / text</b> — <code>device_class</code> не применяется (в форме поле скрыто; если задать руками — сбрасывается в <code>None</code>).</li>
-</ul>
-<p>В редакторе выпадающий список <code>device_class</code> строится по выбранному <code>type</code> — несовместимый класс выбрать нельзя.
-Если в шаблоне/сущности уже есть несовместимый класс, он показывается с предупреждением «не для типа … — будет сброшен»
-и бейджем <code>bad dc</code> в списке. При смене типа шаблона несовместимый <code>device_class</code> сбрасывается автоматически (с сообщением).
-При сборке сущностей несовместимый/неизвестный <code>device_class</code> сбрасывается в <code>None</code> с warning в лог —
-сущность создаётся, платформа не падает. Резолв <code>device_class</code> в платформе binary_sensor — по значению (регистронезависимо),
-поэтому <code>UPDATE</code>/<code>update</code>/<code>Update</code> все находят <code>BinarySensorDeviceClass.UPDATE</code>.</p>
-<p>Важно: для <code>binary_sensor</code> класс <code>update</code> допустим, но HA рекомендует для «доступно обновление»
-использовать платформу <code>update</code>, а не бинарный сенсор (у бинарника только лампа on/off, без версий и установки).
-Пример: старый <code>device_class: CO2</code> у сенсора — надо <code>CARBON_DIOXIDE</code> (в HA значение <code>carbon_dioxide</code>).</p>
-
-<h3>meter (псевдо-тип)</h3>
-<p><code>meter</code> — не платформа HA, а внутренний тип для <b>счётчиков</b> (энергия, вода и т.п.).
-Сущности из секции <code>meters</code> реально создаются как обычные <code>sensor</code>, но со <code>state_class</code>
-по умолчанию <code>TOTAL_INCREASING</code>. В секции <code>meters</code> при выборе шаблона допускаются как <code>sensor</code>,
-так и <code>meter</code>.</p>
-
-<h3>Галочки и флаги: что произойдёт при включении</h3>
-
+${section("flags", "Галочки и флаги: что произойдёт при включении", `
 <p><b>Текст (<code>text</code>)</b></p>
 <ul>
   <li>Выключено: значение обрабатывается «умно» — числа остаются числами, время превращается в дату/время, значения по <code>value_map</code> получают подписи.</li>
   <li>Включено: в сенсор кладётся строка ровно как в пакете, без преобразований.</li>
-  <li>Пример <code>Z_MODEL</code>: сенсор-строка покажет модель ZigBee-модуля как в пакете.</li>
+  <li>Пример <code>Z_MODEL</code>: сенсор-строка покажет модель ZigBee-модуля как в пакете. Без <code>text</code> строка бы «сломала» числовую статистику.</li>
   <li>Пример <code>LD_BRK</code>: «Датчиков протечки» — строка как есть.</li>
 </ul>
 
@@ -190,7 +243,7 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
 
 <p><b>Текст + время</b></p>
 <ul>
-  <li>Обе галочки: время выводится строкой <code>HH:MM:SS</code> вместо <code>datetime</code>.</li>
+  <li>Обе галочки: время выводится строкой <code>HH:MM:SS</code> вместо <code>datetime</code>. Удобно, когда важно именно время события.</li>
   <li>Пример <code>PUSH_TIME</code>: строка вида <code>09:09:00</code> с учётом смещения устройства (<code>utc: 180</code>).</li>
 </ul>
 
@@ -198,29 +251,39 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
 <ul>
   <li>Без поля: время из пакета трактуется как UTC и переводится в зону HA (<code>astimezone()</code>).</li>
   <li>С числом: из времени вычитается указанное количество минут — устройство уже добавило смещение к своим часам. <code>180</code> = UTC+3 (как в <code>PUSH_TIME</code>).</li>
-  <li>С ключом: смещение берётся из сигнала <code>time-utc</code> — у каждого устройства своё.</li>
+  <li>С ключом: смещение берётся из сигнала <code>time-utc</code> — у каждого устройства своё (как в <code>PUSH_TIME1</code>/<code>PUSH_TIME2</code>/<code>PUSH_W2</code>).</li>
+  <li>Если сменить часовой пояс контроллера, при <code>"utc": "time-utc"</code> правки шаблона не потребуются.</li>
 </ul>
 
-<p><b>Импульс (<code>reset_after</code>)</b> — только для <code>binary_sensor</code>.</p>
+<p><b>Импульс (<code>reset_after</code>)</b> — только для <code>binary_sensor</code>.
+Типичное применение: сигнал содержит <b>время сработки</b> (метку последнего события), и вместо
+того чтобы выводить это время, мы делаем из него бинарный сенсор-событие.</p>
 <ul>
   <li>Выключено: сенсор работает как обычный бинарный — держит <code>on</code>/<code>off</code> по значениям сигнала, пока не придёт закрывающий пакет.</li>
-  <li>Включено: <b>любое</b> приходящее значение сигнала переводит сенсор в <code>on</code>, и через указанное число миллисекунд он сам возвращается в <code>off</code>. Закрывающего пакета не требуется; новое событие перезапускает таймер.</li>
+  <li>Включено: <b>любое</b> приходящее значение сигнала (обычно новая метка времени сработки) переводит сенсор в <code>on</code>, и через указанное число миллисекунд он сам возвращается в <code>off</code>. Закрывающего пакета не требуется; новое событие перезапускает таймер. Проще говоря: «была сработка — сенсор горит заданный промежуток — погас».</li>
   <li>Пример <code>PUSH_TIME1</code>: пакет с новой меткой <code>push-w1</code> = «кнопку нажали»: сенсор горит <code>on</code> 0.7 с и гаснет сам.</li>
-  <li>Один сигнал — две сущности: <code>push-w1</code> обслуживает и сенсор времени <code>PUSH_TIME</code> (когда нажимали), и бинарник-импульс <code>PUSH_TIME1</code> (событие нажатия).</li>
+  <li>Пример <code>PUSH_TIME2</code>: то же для <code>push-w2</code> — «Нажата кнопка 2».</li>
+  <li>Один сигнал — две сущности: <code>push-w1</code> обслуживает и сенсор времени <code>PUSH_TIME</code> (когда нажимали), и бинарник-импульс <code>PUSH_TIME1</code> (событие нажатия). Так и задумано: «сенсор времени и бинарник-импульс — разные сущности, один signal двумя шаблонами в разных секциях».</li>
 </ul>
 
 <p><b>Облако (<code>cloud</code>)</b></p>
 <ul>
-  <li>Актуально только в режиме «локально-облачный».</li>
-  <li>Выключено (в гибридном режиме): сущность питается только от локального UDP-пакета. Локальный режим недоступен — сущность переходит в «недоступна», пока пакеты не возобновятся.</li>
-  <li>Включено (в гибридном режиме): если локальный режим недоступен, сущность остаётся <b>доступной</b> — состояние приходит из облака.</li>
-  <li>Для чисто локальных диагностических сенсоров (<code>RSSI</code>, <code>BRD_TERM</code>, <code>LQI</code>) <code>cloud</code> не нужен.</li>
+  <li>Актуально только в режиме «локально-облачный». Режим зависит от настройки интеграции:
+    при первичной настройке пропущена регистрация в облаке — режим локальный,
+    облако не используется вовсе и флаг ни на что не влияет;
+    переключиться в гибрид можно через меню интеграции → «Перенастроить».</li>
+  <li>Выключено (в гибридном режиме): сущность питается только от локального UDP-пакета. Локальный режим недоступен — сущность жива в реестре, но переходит в «недоступна», пока пакеты не возобновятся. Примеры: <code>PIR_NO_CLOUD</code>, <code>IN1_SIMPLE</code>.</li>
+  <li>Включено (в гибридном режиме): если локальный режим недоступен, сущность остаётся <b>доступной</b> — состояние приходит из облака. Примеры: <code>TERM</code>, <code>HUM</code>, <code>LUX</code>, <code>CO2</code>, <code>RELE1</code>, <code>LAMP_A1</code>, <code>LEAK_VALVE</code> — показания и управление продолжают работать и без локальной сети.</li>
+  <li>Для чисто локальных диагностических сенсоров (<code>RSSI</code>, <code>BRD_TERM</code>, <code>LQI</code>) <code>cloud</code> не нужен: их смысл — именно локальное качество связи.</li>
 </ul>
 
 <p><b>Не создавать сущность (<code>disabled</code>)</b></p>
 <ul>
   <li>Выключено: сущность создаётся штатно.</li>
-  <li>Включено: сигнал описан в базе, но сущность в HA не создаётся. Работает и в шаблоне, и в inline-объекте; в списке помечается бейджем <code>disabled</code>.</li>
+  <li>Включено: сигнал описан в базе (тип, device_class, unit, name_key, …), но сущность в HA не создаётся. Удобно, когда сигнал в пакете есть, но показывать его в HA не нужно — при этом он остаётся в базе и его можно включить позже одним чекбоксом.</li>
+  <li>Работает и в шаблоне (<code>_templates[KEY].disabled</code>), и в inline-объекте сущности в секции устройства — флаг читается из обоих мест.</li>
+  <li>В списке шаблонов и сущностей помечается бейджем <code>disabled</code>.</li>
+  <li>Пример: у диммера служебные <code>ip</code>, <code>ver</code>, <code>ble-mac</code> и инженерные настройки можно описать в базе, но пометить <code>disabled</code> — сущности не появятся, а сигналы останутся задокументированы.</li>
   <li>Раньше для этого была отдельная секция <code>unclear</code> — теперь её нет: неподтверждённые сигналы просто не добавляются в базу (остаются в инбоксе), а ненужные сущности помечаются <code>disabled</code>.</li>
 </ul>
 
@@ -228,131 +291,462 @@ API <code>/api/ujin/translations?lang=ru|en</code> (по умолчанию <cod
 <ul>
   <li>Выключено (<code>entity</code>): сущность создаётся в HA.</li>
   <li>Включено (<code>key</code>): отдельной сущности в HA нет — сигнал используется как служебный флаг для других сущностей.</li>
-  <li>Пример: <code>term-en</code> — флаг «есть датчик температуры», на который ссылаются <code>TERM</code> и <code>HUM</code> через <code>enabled_by</code>.</li>
+  <li>Пример: <code>term-en</code> — флаг «есть датчик температуры», на который ссылаются <code>TERM</code> и <code>HUM</code> через <code>enabled_by</code>. Аналогично <code>sex-en</code>, <code>lux-en</code>, <code>qua-en</code>, <code>pir-en</code>, <code>mic-en</code>.</li>
 </ul>
 
 <p><b>Включается по (<code>enabled_by</code>)</b></p>
 <ul>
   <li>Пусто: сущность существует всегда.</li>
-  <li>Указан ключ: сущность создаётся, только если сигнал-условие не равен нулю. Проверка безопасна для строк/пустых/None (не падает).</li>
-  <li>Пример <code>TERM</code>: пока <code>term-en = 0</code>, сенсоров температуры и влажности в HA нет; пришла единица — появились.</li>
+  <li>Указан ключ: сущность создаётся, только если сигнал-условие не равен нулю. Пример: датчик есть в устройстве только при подключённом зонде/модуле.</li>
+  <li>Пример <code>TERM</code>: пока <code>term-en = 0</code>, сенсоров температуры и влажности в HA нет; пришла единица — появились. У <code>TERM_NO_ENABLE</code>/<code>HUM_NO_ENABLE</code> (диммер <code>sdimmer_m32</code>) условия нет — сущности существуют всегда, даже если датчик физически отсутствует.</li>
+  <li>Аналогично: <code>TERM_SEX</code> по <code>sex-en</code> (выносной датчик пола), <code>LUX</code> по <code>lux-en</code>, <code>CO2</code>/<code>TVOC</code>/<code>AIR_PRESSURE</code>/<code>AIR_IAQ</code> по <code>qua-en</code>, <code>PIR</code> по <code>pir-en</code>, <code>NOISE_DB_MIC</code> по <code>mic-en</code>.</li>
 </ul>
 
 <p><b>Инвертируется по (<code>inverted_by</code>)</b></p>
 <ul>
-  <li>Пусто: состояние идёт как в пакете.</li>
-  <li>Указан ключ: <code>on/off</code> переворачивается, когда сигнал-инвертор равен единице.</li>
-  <li>Пример <code>IN1</code>: при <code>in1-inv = 1</code> пакетное <code>in1 = 0</code> покажется как <code>on</code>.</li>
+  <li>Пусто: состояние идёт как в пакете. Пример: <code>IN1_SIMPLE</code> у <code>int_switch_m4</code> — без инверсии.</li>
+  <li>Указан ключ: <code>on/off</code> переворачивается, когда сигнал-инвертор равен единице. Для входов с нормальнозамкнутым контактом и реле с инверсией.</li>
+  <li>Пример <code>IN1</code>: при <code>in1-inv = 1</code> пакетное <code>in1 = 0</code> покажется как <code>on</code>. Сам инвертор — это <code>switch</code> категории <code>config</code> (шаблон <code>IN1_INV</code>), им и переключают режим.</li>
+  <li>То же у реле: <code>RELE1</code> + <code>RELE1_INV</code>, <code>RELE2</code> + <code>RELE2_INV</code> (доступны в версии 1.87 <code>dinrelay_m4</code>).</li>
 </ul>
 
 <p><b>Ключ макс. яркости (<code>brightness_max_key</code>)</b> — для <code>light</code></p>
 <ul>
   <li>Пусто: яркость 0–255 напрямую.</li>
   <li>Указан ключ: реальная яркость масштабируется от максимума, который устройство сообщает отдельным сигналом.</li>
-  <li>Пример <code>LAMP_A1</code>: если <code>max-lg-a1 = 128</code>, слайдер 0–255 отобразится в 0–128 устройства.</li>
+  <li>Пример <code>LAMP_A1</code>: если <code>max-lg-a1 = 128</code>, слайдер 0–255 отобразится в 0–128 устройства. У <code>LAMP_A2</code> — своя граница <code>max-lg-a2</code>.</li>
+  <li>RGBWW-вариант: шаблон <code>LAMP_A1_RGBWW</code> на том же <code>lamp_a1</code> добавляет <code>color_mode: "RGBWW"</code> и отдельные каналы <code>r/g/b/w1/w2</code>.</li>
 </ul>
 
 <p><b>Ключ тревоги (<code>alarm_key</code>)</b> — для <code>valve</code></p>
 <ul>
   <li>Пусто: кран управляется, о тревоге сущность не знает.</li>
-  <li>Указан ключ: признак тревоги попадает в атрибуты сущности.</li>
-  <li>Пример <code>LEAK_VALVE</code>: управление краном протечки; инверсия привода и тревога в одной связке.</li>
+  <li>Указан ключ: признак тревоги попадает в атрибуты сущности — видно в HA без дополнительного сенсора.</li>
+  <li>Пример <code>LEAK_VALVE</code>: управление краном протечки; инверсия привода и тревога (сигнал <code>alarm</code>, он же шаблон <code>LEAK_ALARM</code> — отдельный бинарник «Тревога протечки») в одной связке.</li>
 </ul>
+`)}
 
-<h3>Поля данных: что меняют</h3>
+${section("data-fields", "Поля данных: что меняют", `
 <ul>
-  <li><code>device_class</code> — задаёт иконку, единицы и формат отображения.</li>
-  <li><code>unit</code> — единица измерения.</li>
-  <li><code>state_class</code> — без него HA не строит долгосрочную статистику.</li>
-  <li><code>value_map</code> — числовые коды превращаются в подписи.</li>
-  <li><code>options</code> — только для <code>select</code>: список значений в выпадающем меню.</li>
-  <li><code>min</code>/<code>max</code>/<code>step</code> — только для <code>number</code>: ползунок ограничен диапазоном.</li>
+  <li><code>device_class</code> — задаёт иконку, единицы и формат отображения. <code>TEMPERATURE</code> покажет °C, <code>SIGNAL_STRENGTH</code> — dBm, <code>BATTERY</code> — %, <code>CO2</code> — ppm. Пусто — сущность без класса, HA показывает сырое значение (как <code>TREG_ERR</code>, <code>AIR_IAQ</code>).</li>
+  <li><code>unit</code> — единица измерения. У <code>LQI</code> пустая — качество связи показывается без единицы.</li>
+  <li><code>state_class</code> — без него HA не строит долгосрочную статистику. <code>MEASUREMENT</code> — у всех текущих показаний; <code>TOTAL</code>/<code>TOTAL_INCREASING</code> — у счётчиков (энергия, вода).</li>
+  <li><code>value_map</code> — числовые коды превращаются в подписи. Пример <code>SYS_MODE</code> выше; <code>BTN_C1</code> превращает счётчик нажатий в понятное «2 нажатия».</li>
+  <li><code>options</code> — только для <code>select</code>: список значений в выпадающем меню. <code>LEDSTAT_ON</code>/<code>LEDSTAT_OFF</code> — цвет индикатора при включении/выключении, <code>RING_SENSE</code> — громкость зуммера (1 — высокая, 2 — средняя, 7 — низкая; в <code>RING_SENSE_ALT</code> низкая = 3 — значения у моделей различаются).</li>
+  <li><code>min</code>/<code>max</code>/<code>step</code> — только для <code>number</code>: ползунок ограничен диапазоном. Без них HA берёт значения по умолчанию платформы.</li>
 </ul>
+`)}
 
-<h3>Выгрузка и загрузка шаблонов</h3>
-<p>В шапке блока «Шаблоны» рядом с «создать шаблон» есть кнопки <b>«выгрузить»</b> и <b>«загрузить из файла»</b>. Обмен касается только шаблонов (<code>_templates</code>), устройства и их версии не затрагиваются — для них есть резервные копии.</p>
+${section("tpl-io", "Экспорт и импорт шаблонов", `
+<p>В шапке блока «Шаблоны» рядом с «создать шаблон» есть кнопки <b>«экспорт»</b> и <b>«импорт»</b>. Обмен касается только шаблонов (<code>_templates</code>), устройства и их версии не затрагиваются — для них есть резервные копии.</p>
 <ul>
-  <li><b>Выгрузка</b>: диалог с выбором «Все шаблоны» или «Только выбранные» (чекбоксы, «выбрать все» / «снять выделение», поиск и фильтр по типу в списке выбора). Кнопка «Выгрузить» недоступна, пока в режиме «Только выбранные» ничего не отмечено. Файл формата
+  <li><b>Экспорт</b>: диалог с выбором «Все шаблоны» или «Только выбранные» (чекбоксы, «выбрать все» / «снять выделение»). Файл формата
     <code>{"ujin_templates": 1, "exported_at": "...", "templates": {...}}</code>, имя <code>ujin-templates-YYYY-MM-DD.json</code>
-    (для подмножества — <code>...-part.json</code>). Выгрузка не изменяет базу.</li>
-  <li><b>Загрузка</b>: выбор JSON-файла (до 5 МБ), проверка формата (<code>ujin_templates</code>), валидация записей (ключ, <code>type</code> в <code>TYPES</code> и <code>TYPE_TO_DOMAIN</code>,
-    <code>device_class</code> совместим с <code>type</code>, <code>features</code> — объект или массив, <code>value_map</code> — объект, <code>options</code> — массив объектов),
-    предпросмотр с бейджами «новый» / «заменит» / «→ переименование» / «пропуск» / «невалиден».</li>
-  <li>При конфликте (ключ уже есть) в предпросмотре раскрывается сравнение: «Существующий» и «Загружаемый» JSON рядом + таблица отличий с подсветкой. Если записи идентичны — «Записи идентичны по содержимому».</li>
-  <li>Стратегия для конфликтов по ключу: <b>Пропустить</b> (по умолчанию), <b>Заменить</b>, <b>Переименовать</b> (суффикс <code>-import</code>, затем <code>-import-2</code>, …; имена из файла резервируются, чтобы суффиксы не столкнулись).</li>
-  <li>После применения — итог (добавлено/заменено/переименовано/пропущено/невалидных), раскрывающийся блок <b>«Показать изменения»</b> (для добавленных — JSON записи; для заменённых — таблица отличий «поле / было / стало»), кнопка <b>«Отменить загрузку»</b> (возвращает <code>_templates</code> к снимку до загрузки; чтобы откатить и на диске — после отмены нажать «Сохранить»).</li>
-  <li>Неизвестные поля записи не ошибка — сохраняются как есть (совместимость). Сигналы не валидируются: шаблон можно загрузить до появления устройства с таким сигналом.</li>
+    (для подмножества — <code>...-part.json</code>). Экспорт не изменяет базу.</li>
+  <li><b>Импорт</b>: выбор JSON-файла (до 5 МБ), проверка формата (<code>ujin_templates</code>), валидация записей (ключ, <code>type</code> в <code>TYPES</code> и <code>TYPE_TO_DOMAIN</code>,
+    <code>features</code> — объект или массив, <code>value_map</code> — объект, <code>options</code> — массив объектов), предпросмотр с бейджами
+    «новый» / «заменит» / «→ переименование» / «пропуск» / «невалиден».</li>
+  <li>Стратегия для конфликтов по ключу: <b>Пропустить</b> (по умолчанию), <b>Заменить</b>, <b>Переименовать</b> (суффикс <code>-import</code>, затем <code>-import-2</code>, …).</li>
+  <li>После применения — итог (добавлено/заменено/переименовано/пропущено/невалидных) и кнопка <b>«Отменить импорт»</b> (возвращает <code>_templates</code> к снимку до импорта, пока манифест не сохранён/не перезагружен).</li>
+  <li>Неизвестные поля записи не ошибка — сохраняются как есть (совместимость). Сигналы не валидируются: шаблон можно импортировать до появления устройства с таким сигналом.</li>
 </ul>
+`)}
 
-<h3>Устройства: поиск и фильтр секций</h3>
+${section("examples", "Примеры из базы устройств", `
+<div class="ex">
+  <div class="ex-title">Температура воздуха</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "term",
+  "name_key": "term",
+  "category": "main",
+  "device_class": "TEMPERATURE",
+  "unit": "°C",
+  "state_class": "MEASUREMENT",
+  "enabled_by": "term-en",
+  "cloud": true
+}</pre>
+  <div class="ex-result">Результат: сенсор «Температура воздуха» с историей; создаётся только при <code>term-en != 0</code>; при недоступности локального пакета питается из облака.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Влажность</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "hum",
+  "name_key": "hum",
+  "category": "main",
+  "device_class": "HUMIDITY",
+  "unit": "%",
+  "state_class": "MEASUREMENT",
+  "enabled_by": "term-en",
+  "cloud": true
+}</pre>
+  <div class="ex-result">Результат: сенсор влажности, та же логика включения, что у температуры.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Уровень сигнала (диагностика)</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "rssi",
+  "name_key": "sensor_rssi",
+  "category": "diagnostic",
+  "device_class": "SIGNAL_STRENGTH",
+  "unit": "dBm",
+  "state_class": "MEASUREMENT"
+}</pre>
+  <div class="ex-result">Результат: RSSI в разделе «Диагностика» с историей изменений.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Качество связи ZigBee</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "lqi",
+  "name_key": "lqi",
+  "category": "diagnostic",
+  "icon": "mdi:signal-variant",
+  "unit": "",
+  "state_class": "MEASUREMENT"
+}</pre>
+  <div class="ex-result">Результат: LQI без единицы измерения, в диагностике.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Батарея (ZigBee-датчики)</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "bat-level",
+  "name": "Уровень батареи",
+  "category": "diagnostic",
+  "device_class": "BATTERY",
+  "unit": "%"
+}</pre>
+  <div class="ex-result">Результат: уровень батареи у <code>zgb_ts0202</code> и термоголовок.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Текстовый сенсор из вложенного сигнала</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "z-data.model",
+  "name": "model",
+  "category": "diagnostic",
+  "text": true,
+  "icon": "mdi:devices"
+}</pre>
+  <div class="ex-result">Результат: модель ZigBee-модуля строкой (у <code>zgb_unknown</code> вместе с <code>Z_MFR</code> и <code>Z_IEEE</code>).</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Нажатия кнопки (счётчик с подписями)</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "btn-c1",
+  "name": "Нажатие кнопки",
+  "icon": "mdi:gesture-tap-button",
+  "value_map": {
+    "1": "1 нажатие",
+    "2": "2 нажатия",
+    "3": "3 нажатия",
+    "4": "4 нажатия",
+    "128": "Более 4 нажатий"
+  }
+}</pre>
+  <div class="ex-result">Результат: вместо числа — «2 нажатия»; значение 128 означает серию.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Режим работы (value_map)</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "sys_mode",
+  "name": "Режим работы",
+  "icon": "mdi:cog",
+  "value_map": {
+    "0": "Антизамерзание",
+    "1": "Автоматический",
+    "2": "Ручной"
+  }
+}</pre>
+  <div class="ex-result">Результат: у термоголовки <code>zgb_gs361a_h04</code> виден текущий режим словом.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Сенсор времени и бинарник-импульс на одном сигнале</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "push-w1",
+  "name": "Последнее нажатие кнопки 1 в",
+  "device_class": "timestamp",
+  "text": true,
+  "timestamp": true,
+  "utc": 180,
+  "icon": "phu:button"
+}
+
+{
+  "type": "binary_sensor",
+  "signal": "push-w1",
+  "name": "Нажата кнопка 1",
+  "utc": "time-utc",
+  "text": true,
+  "reset_after": 700
+}</pre>
+  <div class="ex-result">Результат: первая сущность — строка <code>HH:MM:SS</code> (когда нажимали), вторая — импульс «нажата кнопка»: <code>on</code> на 0.7 с при каждом новом значении, сброс без закрывающего пакета.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Движение из метки времени</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "pir-time",
+  "name": "Время движения",
+  "category": "diagnostic",
+  "text": true,
+  "timestamp": true
+}</pre>
+  <div class="ex-result">Результат: время последнего срабатывания датчика движения (шаблон <code>PIR_TIME</code> у <code>sdimmer_m32</code>). Сам факт движения — отдельный бинарник <code>PIR</code> на сигнале <code>pir</code> с <code>device_class: MOTION</code>.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Реле с инверсией (config)</div>
+  <pre>{
+  "type": "switch",
+  "signal": "rele1",
+  "name_key": "rele1",
+  "category": "main",
+  "icon": "mdi:electric-switch",
+  "cloud": true
+}
+
+{
+  "type": "switch",
+  "signal": "rele1-inv",
+  "name_key": "rele1_inv",
+  "category": "config",
+  "icon": "mdi:tune-vertical"
+}</pre>
+  <div class="ex-result">Результат: основное реле в <code>main</code>, переключатель инверсии — в «Конфигурации»; состояние реле переворачивается при <code>rele1-inv = 1</code>.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Диммер</div>
+  <pre>{
+  "type": "light",
+  "signal": "lamp_a1",
+  "name_key": "lamp_a1",
+  "category": "main",
+  "brightness_max_key": "max-lg-a1",
+  "cloud": true
+}</pre>
+  <div class="ex-result">Результат: яркость масштабируется от <code>max-lg-a1</code>; RGBWW-вариант — <code>LAMP_A1_RGBWW</code> с каналами <code>r/g/b/w1/w2</code>.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Кран протечки с тревогой</div>
+  <pre>{
+  "type": "valve",
+  "signal": "rele-w",
+  "name_key": "leak_valve",
+  "icon": "mdi:water-pump",
+  "alarm_key": "alarm",
+  "inverted_by": "rele-w-inv",
+  "cloud": true
+}</pre>
+  <div class="ex-result">Результат: управление краном + тревога в атрибутах; отдельно <code>LEAK_ALARM</code> — бинарник «Тревога протечки» на том же <code>alarm</code>.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Настройки (config)</div>
+  <pre>{
+  "type": "number",
+  "signal": "hyst",
+  "name": "Гистерезис",
+  "category": "config",
+  "min": 0,
+  "max": 10,
+  "step": 0.5
+}
+
+{
+  "type": "select",
+  "signal": "tps1",
+  "name_key": "switch_type_1",
+  "category": "config",
+  "options": [
+    { "value": 0, "label": "Не использовать" },
+    { "value": 1, "label": "Стандартный" },
+    { "value": 2, "label": "Проходной" },
+    { "value": 3, "label": "Без фиксации замыкающий" },
+    { "value": 4, "label": "Без фиксации размыкающий" }
+  ]
+}
+
+{
+  "type": "button",
+  "signal": "reset",
+  "icon": "mdi:lock-reset",
+  "name": "Перезагрузка",
+  "category": "config"
+}</pre>
+  <div class="ex-result">Результат: гистерезис термостата ползунком с шагом 0.5 °C; тип кнопки — выпадающим меню; перезагрузка — кнопкой.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Термостат (climate)</div>
+  <pre>{
+  "type": "climate",
+  "signal": "treg",
+  "name": "Термостат",
+  "category": "main",
+  "cloud": true,
+  "features": {
+    "target": "treg",
+    "current": [ "term", "term-sex" ],
+    "current_names": [ "Воздух", "Пол" ],
+    "mode_signal": "treg-type",
+    "mode": [
+      { "value": 0,     "hvac": "off",  "name": "Выключено" },
+      { "value": [1,2], "hvac": "heat", "name": "Обогрев" }
+    ],
+    "preset_signal": "treg-type",
+    "preset": [
+      { "value": 1, "name": "Воздух", "min_temp": 18, "max_temp": 30, "temperature_step": 0.5 },
+      { "value": 2, "name": "Пол" }
+    ],
+    "min_temp": 5,
+    "max_temp": 40,
+    "temperature_step": 1,
+    "min_temp_signal": "tmn2",
+    "max_temp_signal": "tmxs2",
+    "temperature_step_signal": "tstep",
+    "action_signal": "rele-t",
+    "action_on": "heating",
+    "action_off": "idle"
+  }
+}</pre>
+  <div class="ex-result">Результат: карточка климата: целевая температура по <code>treg</code>, текущая — воздух или пол (выбор датчика через пресеты по <code>treg-type</code>), режимы «Выключено/Обогрев». Лимиты температуры можно задать статически (<code>min_temp</code>/<code>max_temp</code>/<code>temperature_step</code>), по сигналам (<code>*_signal</code>) или для каждого пресета отдельно; <code>action_signal</code> (при наличии) даёт обратную связь для <code>hvac_action</code>, иначе действие оценивается по разнице текущей и целевой температуры.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Служебный ключ</div>
+  <pre>{
+  "type": "sensor",
+  "signal": "term-en",
+  "role": "key"
+}</pre>
+  <div class="ex-result">Результат: сам по себе <code>term-en</code> в HA не виден; на него ссылаются <code>TERM</code> и <code>HUM</code> через <code>enabled_by</code>.</div>
+</div>
+
+<div class="ex">
+  <div class="ex-title">Сопряжение ZigBee и сброс</div>
+  <pre>{
+  "type": "button",
+  "signal": "z-join",
+  "name": "Включить сопряжение с ZigBee",
+  "icon": "mdi:zigbee",
+  "category": "config",
+  "text": false
+}
+
+{
+  "type": "button",
+  "signal": "show-you",
+  "name_key": "show_you",
+  "category": "config",
+  "icon": "mdi:alarm-light"
+}</pre>
+  <div class="ex-result">Результат: кнопка сопряжения у диммеров (версия 2.8.2) и кнопка «подать сигнал» (<code>SHOW_YOU</code>).</div>
+</div>
+`)}
+
+${section("sections", "Секции и версии", `
 <ul>
-  <li><b>Поиск по устройствам</b> — над списком устройств; ищет по ключу/имени/модели. При вводе перерисовывается только список (скролл сохраняется).</li>
-  <li><b>Фильтр секций в карточке устройства</b> — select «Показать секцию:» (Все / sensors / binary_sensors / …). Показывает только выбранную секцию в base и versions — удобно для отладки.</li>
-  <li><b>Сохранить и перезагрузить</b> — кнопка в шапке: сохраняет базу (манифест + signal_hints) и перезагружает интеграцию (сейчас через <code>homeassistant.reload_all</code> или перезагрузку страницы, если сервис недоступен), чтобы HA сразу пересобрал сущности.</li>
-  <li><b>Несохранённые изменения</b> — при попытке закрыть/перезагрузить страницу с несохранёнными правками браузер может показать предупреждение (<code>beforeunload</code>; в панели HA может быть ограничено).</li>
+  <li><code>base</code> — общая часть; <code>versions[ver]</code> — дельта над base.</li>
+  <li>Сущность совпадает по <code>signal</code>; поля переопределяются; новая сущность добавляется.</li>
+  <li>Пустой список в версии = секция наследуется из base.</li>
+  <li>Пример: у <code>dinrelay_m4</code> в base — <code>RELE1</code>/<code>RELE2</code> и входы <code>IN1</code>/<code>IN2</code>, а в версии <code>1.87</code> добавляются инверсии, <code>LKW_FLAG</code> (память при потере питания), диагностические сенсоры <code>IN1T</code>/<code>IN2T</code>/<code>IMP1</code> и кнопка <code>RESET</code>. У <code>ujin_zdm_m1</code> версия <code>2.8.2</code> добавляет <code>BPS</code>, <code>KID_BL</code> и <code>SHOW_YOU</code>.</li>
+  <li>Пустые секции (пустые списки) автоматически удаляются при каждом сохранении базы — для сборки
+    «секция есть и пуста» и «секции нет» равнозначны, поэтому чистка на работу не влияет.
+    Чистятся все секции, включая <code>covers</code> и устаревшую <code>unclear</code>.</li>
 </ul>
+`)}
 
-<h3>Данные для обработки (импорт инбокса)</h3>
+${section("modules", "Модули", `
+<p><code>_modules</code> сопоставляет код <code>m</code> из <code>ext_mod</code> с моделью устройства:
+в базе — <code>112 → sensor_rf</code> (датчик протечки), <code>1593 → zgb_wxkg01lm</code> (беспроводная кнопка),
+<code>1627 → zgb_gs361a_h04</code> и <code>1810 → zgb_thermostat_h368</code> (термоголовки), <code>1630 → zgb_ts0202</code> (датчик движения),
+<code>10018 → zgb_rr400zb</code> (ZigBee-реле). Модель не найдена — модуль помечается <code>unknown</code>,
+сущности для него не создаются, сигнал накапливается в инбоксе, а в HA создаётся уведомление.</p>
+`)}
+
+${section("inbox", "Данные для обработки (импорт инбокса)", `
 <ul>
   <li>Файлы лежат в <code>config/ujin_inbox/{serial}.json</code>; внутри <code>serial</code>, <code>model</code>, <code>m</code>, <code>controller</code>, <code>controller_model</code>, <code>data</code>, <code>first_seen</code>/<code>last_seen</code>, <code>imported</code>.</li>
   <li>«Импортировать» — разбор файла и предпросмотр: известные сигналы, новые шаблоны, неописанные сигналы.</li>
-  <li>Если устройство не найдено ни по ключу, ни по модели, ни по коду <code>m</code> — в предпросмотре появляется форма нового устройства: поля <code>device_name</code> и <code>model</code>. Устройство создаётся только при явном действии.</li>
-  <li>Если у файла есть код <code>m</code> (дочернее устройство контроллера), модель подставляется автоматически (<code>ujin-module-m&lt;m&gt;</code>); код регистрируется в <code>_modules</code> при сохранении. При перепривязке кода — подтверждение.</li>
-  <li>Для неописанных сигналов: выбрать тип/секцию/версию (при необходимости «не создавать сущность» → <code>disabled: true</code>) и нажать <b>«перенести»</b> — сигнал сразу добавляется в устройство и база сохраняется.</li>
-  <li><b>«перенести все неописанные (N)»</b> — массовая операция: переносит все ещё не обработанные неописанные сигналы в выбранное устройство (секция/версия — из выбранных значений или по умолчанию: тип → секция, <code>p.ver</code> → версия). Показывает итог «Перенесено: N».</li>
+  <li>Если устройство не найдено ни по ключу, ни по модели, ни по коду <code>m</code> — в предпросмотре появляется форма нового устройства: поля <code>device_name</code> и <code>model</code> (заполнены из файла, можно править). Устройство создаётся только при явном действии — «перенести» или «Применить».</li>
+  <li>Если у файла есть код <code>m</code> (дочернее устройство контроллера), модель подставляется автоматически (<code>ujin-module-m&lt;m&gt;</code>), имя — «Дочерний модуль m&lt;m&gt;»; код регистрируется в <code>_modules</code> при сохранении.</li>
+  <li>Если код <code>m</code> уже привязан к другому устройству, при перепривязке будет подтверждение — молча привязка не меняется.</li>
+  <li>В предпросмотре можно выбрать существующее устройство вместо создания нового (перенаправить импорт), секцию/версию для новых сигналов, описание для базы.</li>
+  <li>Для неописанных сигналов: выбрать тип/секцию/версию, при необходимости отметить «не создавать сущность» (тогда шаблон создаётся с <code>disabled: true</code>) и нажать <b>«перенести»</b> — сигнал сразу добавляется в выбранное устройство (шаблон создаётся, база сохраняется), остальные неописанные не трогаются. Повторное «перенести» того же сигнала дубль шаблона не создаёт — подхватывается уже существующий.</li>
   <li>«Применить» обрабатывает известные/новые сигналы и помечает файл <code>imported: true</code>; неперенесённые неописанные не добавляются.</li>
   <li>Новые ключи автоматически попадают в базу ключей (если их там не было).</li>
 </ul>
+`)}
 
-<h3>Резервные копии</h3>
+${section("backups", "Резервные копии", `
 <ul>
   <li>В шапке вкладки — две кнопки: <b>«Сохранить базу на диск»</b> скачивает текущую базу под исходным
-    именем <code>ujin_device_manifest.json</code>, <b>«Загрузить базу из файла»</b> заменяет текущую базу из файла.</li>
+    именем <code>ujin_device_manifest.json</code> (её можно хранить, править руками и подложить обратно),
+    <b>«Загрузить базу из файла»</b> заменяет текущую базу из файла.</li>
   <li>Перед каждой загрузкой автоматически создаётся копия текущей базы с датой и временем в
     подпапке <code>custom_components/ujin/backups/</code>; хранятся последние 20 копий, старые удаляются
-    при создании новой. Если копию создать не удалось, загрузка отменяется.</li>
-  <li>«Загрузить базу из файла» и «Просмотр» у копий сначала открывают окно просмотра: предупреждения, сводка (число устройств, шаблонов, модулей, ссылок на сигналы), список устройств с числом сигналов и весь JSON файла. Загрузка подтверждается кнопкой «Загрузить» в окне.</li>
-  <li>Загрузка работает по правилу «сначала POST, потом замена в редакторе»: если сервер отклонил файл, база в редакторе остаётся прежней.</li>
-  <li>Ниже — список автоматических копий: дата и время в имени файла, размер, кнопки «Просмотр» и удаление. При восстановлении текущая база перед заменой сама уходит в новую копию.</li>
+    при создании новой. Если копию создать не удалось, загрузка отменяется — прежняя база не теряется.</li>
+  <li><b>«Создать копию сейчас»</b> — сохранить текущую базу в <code>backups/</code> вручную (без загрузки).</li>
+  <li>«Загрузить базу из файла» и «Просмотр» у копий сначала открывают окно просмотра: предупреждения
+    (нет секций <code>_meta</code>/<code>_integration</code> — сервер такой файл отклонит; нет
+    <code>_templates</code>/<code>_modules</code> — будут созданы пустыми, текущие данные пропадут),
+    сводка (число устройств, шаблонов, модулей, ссылок на сигналы), полный список устройств
+    с числом сигналов и весь JSON файла. Загрузка подтверждается кнопкой «Загрузить» в окне;
+    «Отмена» или клик по фону закрывают окно без изменений.</li>
+  <li>Загрузка работает по правилу «сначала POST, потом замена в редакторе»: если сервер отклонил файл,
+    база в редакторе остаётся прежней и с алертом об этом сообщается.</li>
+  <li>Ниже — список автоматических копий: дата и время в имени файла, размер, кнопки «Просмотр»
+    (окно просмотра копии, восстановление подтверждается в нём) и удаление (с подтверждением,
+    назад не вернуть). При восстановлении текущая база перед заменой сама уходит в новую копию.</li>
+  <li>Также на вкладке видна сводка текущей базы: файл, число устройств, шаблонов, модулей и ссылок на сигналы;
+    кнопка «Обновить» перечитывает список копий.</li>
   <li>После загрузки или восстановления интеграция пересобирает сущности по новой базе.</li>
-  <li>Внутренний защитный файл <code>ujin_device_manifest.json.bac</code> — предыдущая версия базы перед каждой записью.</li>
+  <li>Внутренний защитный файл <code>ujin_device_manifest.json.bac</code> — предыдущая версия базы перед
+    каждой записью; живёт отдельно, кнопками не управляется.</li>
 </ul>
+`)}
 
-<h3>База ключей</h3>
+${section("signal-hints", "База ключей", `
 <ul>
   <li>Шапка «База ключей»: счётчик записей, кнопка «добавить ключ», кнопка «сохранить базу ключей».</li>
-  <li>Строка ключа: сигнал, тип, название, описание, device_class, unit, state_class, category. Поля редактируются по месту; сохранение — кнопкой в шапке.</li>
-  <li>База хранится в файле <code>custom_components/ujin/signal_hints.json</code> и используется при импорте инбокса.</li>
-  <li>Ключ, добавленный через предпросмотр импорта («в базу ключей»), попадает сюда же автоматически.</li>
+  <li>Строка ключа: сигнал, тип, название, описание, device_class, unit, state_class, category.
+    Поля редактируются по месту; сохранение — кнопкой в шапке.</li>
+  <li>База хранится в файле <code>custom_components/ujin/signal_hints.json</code> и используется
+    при импорте инбокса: по ней определяются тип и секция сигнала, подставляются название
+    и описание, а «известные» сигналы не попадают в список неописанных.</li>
+  <li>Ключ, добавленный через предпросмотр импорта («в базу ключей»), попадает сюда же
+    автоматически — отдельное сохранение не требуется.</li>
+  <li>В шапке списка — фильтры по типу и категории и счётчик «показано N из M».</li>
 </ul>
+`)}
 
-<h3>Уведомления о неизвестных устройствах</h3>
+${section("notifications", "Уведомления о неизвестных устройствах", `
 <ul>
-  <li>Если пришёл пакет от модуля с кодом <code>m</code>, которого нет в <code>_modules</code>, или от устройства с моделью, которой нет в базе, интеграция создаёт persistent-уведомление в HA.</li>
-  <li>Текст: «Обнаружено устройство sn {sn} (модель {model}), которого нет в базе устройств. Контроллер: {controller_model} (sn {controller}), код модуля m={m}.»</li>
-  <li>Как только модуль/модель появляются в базе, уведомление закрывается автоматически при следующем пакете от устройства.</li>
+  <li>Если пришёл пакет от модуля с кодом <code>m</code>, которого нет в <code>_modules</code>, или от устройства с моделью, которой нет в базе, интеграция создаёт persistent-уведомление в HA (раздел «Уведомления»).</li>
+  <li>Текст: «Обнаружено устройство sn {sn} (модель {model}), которого нет в базе устройств. Контроллер: {controller_model} (sn {controller}), код модуля m={m}.» Для родительского устройства поля контроллера и кода модуля выводятся как «—».</li>
+  <li>Как только модуль/модель появляются в базе (через редактор, импорт или добавление модуля), уведомление закрывается автоматически при следующем пакете от устройства.</li>
   <li>Уведомление не является «проблемой» (Repair) и не требует обязательного исправления — это информационное событие. Его можно закрыть вручную, не трогая базу.</li>
   <li>Данные по неизвестному устройству продолжают копиться в <code>config/ujin_inbox/{serial}.json</code> — их можно потом импортировать.</li>
 </ul>
-
-<h3>Управление дочерними ZigBee-модулями</h3>
-<ul>
-  <li>Дочерние ZigBee-модули (термоголовки, датчики, ZigBee-реле) в облаке числятся отдельными устройствами — <b>штатное управление ими работает в облачно-локальном режиме</b> (команда уходит через облако, локальный UDP даёт телеметрию).</li>
-  <li>В <b>чисто локальном режиме</b> (без облака) управление дочерними фактически недоступно: у них нет своего IP/токена, локально они адресуются только через контроллера.</li>
-  <li>Экспериментальная опция <b>«Дочерние устройства (экспериментально)»</b> в options flow (<code>child_local_commands</code>, по умолчанию выключена) пробует слать локальную UDP-команду через контроллера (<code>id</code> = дочерний, <code>token</code> = родителя, на IP/порт контроллера). Команда может доходить, но контроллер при этом может <b>менять short address</b> дочернего и телеметрия по нему пропадает до перепривязки — обратной связи нет. Поэтому опция только для экспериментов; штатный путь — облако.</li>
-</ul>
-
-<h3>Надёжность: что сделано (сводно)</h3>
-<ul>
-  <li>Изоляция ошибок per-module в <code>_refresh_bindings</code>: ошибка одного модуля не прерывает обработку остальных, в лог пишется controller/module/m, старое значение <code>module_models</code> не стирается.</li>
-  <li>Безопасная проверка <code>enabled_by</code> (строки/пустые/None не роняют платформу).</li>
-  <li>Несовместимый/неизвестный <code>device_class</code> сбрасывается в <code>None</code> с warning — платформа не падает; в binary_sensor резолв по значению.</li>
-  <li>Кэш usage на рендер списка шаблонов; кликабельный <code>×N</code>.</li>
-  <li><code>deleteTemplate</code> удаляет ссылки с конца (индексы не съезжают).</li>
-  <li><code>_tplImportResolveName</code> резервирует имена (Set), чтобы суффиксы не столкнулись.</li>
-  <li><code>_tplExportToggle</code> обновляет только список и счётчик (без полной перерисовки).</li>
-  <li>После замены фронтенд-файлов редактора — жёсткое обновление страницы (Ctrl+F5 / Ctrl+Shift+R).</li>
-</ul>
+`)}
 </div>
 `;
 

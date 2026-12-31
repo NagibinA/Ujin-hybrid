@@ -20,6 +20,11 @@ const DEV_FORMAT_VERSION = IO_FORMAT_VERSION;
 const DEV_IMPORT_MAX_BYTES = IO_IMPORT_MAX_BYTES;
 const DEV_KEY_RE = IO_KEY_RE;
 
+const DEVICE_SECTIONS = [
+  "sensors", "switches", "binary_sensors", "numbers", "climate",
+  "selects", "buttons", "lights", "valves", "covers", "meters",
+];
+
 function isPlainObject(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
@@ -43,15 +48,10 @@ function countDeviceVersions(dev) {
 }
 
 export const deviceIoViews = {
-  // =========================================================================
-  // Выгрузка устройств
-  // =========================================================================
-
   _devExportDateStamp() {
     return ioDateStamp();
   },
 
-  // Быстрая выгрузка одного устройства с карточки.
   exportCurrentDevice(devKey) {
     if (!this.manifest || !devKey || !this.manifest[devKey]) {
       alert("Устройство не найдено.");
@@ -255,14 +255,14 @@ export const deviceIoViews = {
         ${ex.mode === "selected" ? `
           <div class="meta-block">
             <div class="meta-title">Выбор устройств</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
-              <button class="small" onclick="this.getRootNode().host._devExportSelectAll()">выбрать все</button>
-              <button class="small" onclick="this.getRootNode().host._devExportClear()">снять выделение</button>
-              <input class="search-input" style="flex:1; min-width:180px; margin:0;" type="text"
+            <div class="ui-filter-row">
+              <button class="ui-filter-btn" onclick="this.getRootNode().host._devExportSelectAll()">выбрать все</button>
+              <button class="ui-filter-btn" onclick="this.getRootNode().host._devExportClear()">снять выделение</button>
+              <input class="ui-filter-input" type="text"
                 placeholder="Поиск по ключу / имени / модели..."
                 value="${esc(ex.search || "")}"
                 oninput="this.getRootNode().host._devExportSearchInput(this.value)">
-              <div style="min-width:150px;">${modelSel}</div>
+              <div class="ui-filter-select">${modelSel}</div>
             </div>
             <div class="list-scroll" id="dev-export-list">${this._renderDevExportRows()}</div>
           </div>
@@ -317,10 +317,6 @@ export const deviceIoViews = {
       alert("Не удалось выгрузить устройства: " + (e.message || e));
     }
   },
-
-  // =========================================================================
-  // Загрузка устройств
-  // =========================================================================
 
   openDeviceImport() {
     if (!this.manifest) {
@@ -421,7 +417,6 @@ export const deviceIoViews = {
       return;
     }
 
-    // Файл шаблонов — явный отказ
     if (Object.prototype.hasOwnProperty.call(data, "ujin_templates") ||
         Object.prototype.hasOwnProperty.call(data, "templates")) {
       imp.error = "Это файл шаблонов, а не устройств (есть ujin_templates/templates). Загрузите его на вкладке «Шаблоны».";
@@ -493,7 +488,6 @@ export const deviceIoViews = {
       }
     }
 
-    // Ссылки на отсутствующие шаблоны — предупреждение (не блокирует)
     const missingTpl = this._devCollectMissingTemplates(devs);
     if (missingTpl.length > 0) {
       const shown = missingTpl.slice(0, 20).join(", ");
@@ -917,7 +911,6 @@ export const deviceIoViews = {
     if (!confirm("Отменить последнюю загрузку устройств? Устройства в редакторе вернутся к состоянию до загрузки; чтобы откатить и на диске — после отмены нажмите «Сохранить».")) return;
 
     const snap = this._lastDeviceImportSnapshot;
-    // Удаляем текущие устройства (не служебные) и восстанавливаем снимок
     for (const k of Object.keys(this.manifest || {})) {
       if (k.startsWith("_")) continue;
       delete this.manifest[k];

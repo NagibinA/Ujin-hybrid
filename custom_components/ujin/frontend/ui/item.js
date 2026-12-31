@@ -30,24 +30,6 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
   const disabledBadge = obj.disabled ? `<span class="badge unclear">disabled</span>` : "";
   const tplBadge = isRef ? `<span class="badge">${refName}</span>` : "";
 
-  let fieldsHtml = "";
-  if (isRef) {
-    fieldsHtml = sec === "climate"
-      ? renderClimateFields(host, devKey, containerType, versionId, sec, index, obj, refName)
-      : renderStandardFields(host, devKey, containerType, versionId, sec, index, obj, refName);
-  } else {
-    fieldsHtml = `
-      <div class="field"><label>signal</label>
-        <input type="text" value="${obj.signal || ""}"
-          onchange="this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'signal',this.value)">
-      </div>
-      <div class="field"><label>reason</label>
-        <input type="text" value="${obj.reason || ""}"
-          onchange="this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'reason',this.value)">
-      </div>
-    `;
-  }
-
   const versions = Object.keys(host.manifest[devKey].versions || {});
   const moveHtml = `
     <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
@@ -59,6 +41,40 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
           `<option value="ver:${v}">в версию ${v}</option>`
         ).join("")}
       </select>
+    </div>
+  `;
+
+  if (isRef) {
+    return `
+      <div class="item">
+        <div class="item-head" style="cursor:default;">
+          <span class="sig">${displayLabel}</span>
+          <span class="key">${sig}</span>
+          ${tplBadge}
+          ${disabledBadge}
+          <span class="actions">
+            <button class="small primary" title="Открыть шаблон на вкладке «Шаблоны»"
+              onclick="event.stopPropagation(); this.getRootNode().host.openTemplateFromDevice('${refName}')">
+              → открыть шаблон
+            </button>
+            <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
+          </span>
+        </div>
+        <div class="item-body ${isOpen ? "open" : ""}">
+          ${moveHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  let fieldsHtml = `
+    <div class="field"><label>signal</label>
+      <input type="text" value="${obj.signal || ""}"
+        onchange="this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'signal',this.value)">
+    </div>
+    <div class="field"><label>reason</label>
+      <input type="text" value="${obj.reason || ""}"
+        onchange="this.getRootNode().host.updateItem('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},'reason',this.value)">
     </div>
   `;
 

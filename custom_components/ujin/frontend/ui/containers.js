@@ -4,7 +4,7 @@ import { esc, renderSelect } from "./helpers.js";
 
 const ALL_SECTIONS = [
   "sensors", "switches", "binary_sensors", "numbers", "climate",
-  "selects", "buttons", "lights", "valves", "texts", "covers", "meters"
+  "selects", "buttons", "lights", "valves", "covers", "meters"
 ];
 
 function _allowedSections(host) {

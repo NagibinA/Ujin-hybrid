@@ -1,12 +1,10 @@
 // ui/views_backup.js
 import { esc } from "./helpers.js";
 
-// Имя базы устройств в рабочей директории интеграции
 const MANIFEST_FILENAME = "ujin_device_manifest.json";
-
+const BACKUP_LIMIT = 20;
 const BACKUP_PREFIX = "ujin_device_manifest_backup_";
 
-// Дата и время из имени копии: ujin_device_manifest_backup_2026-12-22_19-05-00.json
 function backupStamp(name) {
   const m = name.match(/_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})\.json$/);
   if (!m) return null;
@@ -36,14 +34,19 @@ export const backupViews = {
     await this._loadBackupList();
     const listEl = this.shadowRoot.getElementById("backups-list");
     if (listEl) listEl.innerHTML = this._renderBackupRows();
+    const cnt = this.shadowRoot.getElementById("backups-count");
+    if (cnt) cnt.textContent = this._backupCounterText();
   },
 
-  // Сводка по текущей базе устройств
+  _backupCounterText() {
+    const n = (this._backupList || []).length;
+    return `${n} из ${BACKUP_LIMIT}`;
+  },
+
   _backupStats() {
     return this._statsOf(this.manifest);
   },
 
-  // Универсальная сводка по произвольной базе (текущей, файлу, копии)
   _statsOf(data) {
     const m = (data && typeof data === "object") ? data : {};
     let devices = 0, signals = 0;
@@ -66,7 +69,7 @@ export const backupViews = {
   _renderBackupRows() {
     const files = this._backupList || [];
     if (files.length === 0) {
-      return `<div class="hint" style="padding:8px;">Копий пока нет. Они создаются автоматически при загрузке базы устройств.</div>`;
+      return `<div class="hint" style="padding:8px;">Копий пока нет. Они создаются автоматически при загрузке базы устройств или кнопкой «Создать копию сейчас».</div>`;
     }
     return files.map(f => {
       const stamp = backupStamp(f.name) || "—";
@@ -89,9 +92,10 @@ export const backupViews = {
       <div class="device-page">
         <div class="page-actions">
           <span class="page-title">Резервные копии</span>
-          <button class="small primary" onclick="this.getRootNode().host._manifestExport()">Сохранить базу на диск</button>
-          <button class="small" onclick="this.getRootNode().host._manifestImport()">Загрузить базу из файла</button>
-          <button class="small" onclick="this.getRootNode().host._bindBackupsPage()">Обновить</button>
+          <button class="ui-filter-btn primary" onclick="this.getRootNode().host._manifestExport()">Сохранить базу на диск</button>
+          <button class="ui-filter-btn" onclick="this.getRootNode().host._manifestImport()">Загрузить базу из файла</button>
+          <button class="ui-filter-btn" onclick="this.getRootNode().host._backupCreateNow()">Создать копию сейчас</button>
+          <button class="ui-filter-btn" onclick="this.getRootNode().host._bindBackupsPage()">Обновить</button>
         </div>
 
         <div class="meta-block">
@@ -106,11 +110,12 @@ export const backupViews = {
             «Загрузить базу из файла» — сначала открывается просмотр выбранного файла,
             загрузка подтверждается в окне просмотра. Перед заменой автоматически
             создаётся копия в списке ниже. Если копию создать не удалось, загрузка отменяется.
+            «Создать копию сейчас» — сохранить текущую базу в backups/ вручную.
           </div>
         </div>
 
         <div class="meta-block">
-          <div class="meta-title">Копии в <code>backups/</code> (хранятся последние 20)</div>
+          <div class="meta-title">Копии в <code>backups/</code> (хранятся последние ${BACKUP_LIMIT}, сейчас: <span id="backups-count">${esc(this._backupCounterText())}</span>)</div>
           <div id="backups-list" class="list-scroll">
             <div class="hint">Загрузка списка...</div>
           </div>
@@ -118,8 +123,6 @@ export const backupViews = {
       </div>
     `;
   },
-
-  // ---------- Резервное копирование базы устройств ----------
 
   _manifestExport() {
     if (!this.manifest || typeof this.manifest !== "object") {
@@ -144,7 +147,6 @@ export const backupViews = {
     }
   },
 
-  // Резервная копия базы перед перезаписью: имя с датой и временем
   async _manifestBackup() {
     if (!this.manifest || typeof this.manifest !== "object") return false;
     const now = new Date();
@@ -167,15 +169,23 @@ export const backupViews = {
     }
   },
 
-  // ---------- Просмотр загружаемой базы ----------
+  async _backupCreateNow() {
+    if (!this.manifest || typeof this.manifest !== "object") {
+      alert("База устройств не загружена — сохранять нечего.");
+      return;
+    }
+    const ok = await this._manifestBackup();
+    if (ok) {
+      this._setStatus("✓", "ok");
+      await this._bindBackupsPage();
+    }
+  },
 
   _closeImportModal() {
     const ov = this.shadowRoot.getElementById("backup-preview-overlay");
     if (ov) ov.remove();
   },
 
-  // Модальный просмотр базы перед загрузкой/восстановлением.
-  // onConfirm вызывается только после нажатия «Загрузить» в окне.
   _showImportModal({ title, fileName, data, onConfirm }) {
     const root = this.shadowRoot;
     this._closeImportModal();
@@ -277,7 +287,6 @@ export const backupViews = {
             alert("Файл не похож на базу устройств: ожидается JSON-объект.");
             return;
           }
-          // Сначала просмотр файла, подтверждение — в окне просмотра
           this._showImportModal({
             title: "Загрузка базы устройств",
             fileName: file.name,
@@ -289,7 +298,6 @@ export const backupViews = {
               if (!data._templates) data._templates = {};
               if (!data._modules) data._modules = {};
 
-              // POST первым: если сервер отклонил файл — база в редакторе не меняется
               try {
                 await this._hass.callApi("POST", "ujin/manifest", data);
               } catch (e) {
@@ -298,7 +306,6 @@ export const backupViews = {
                 return;
               }
 
-              // POST прошёл — только теперь заменяем базу в редакторе
               this.manifest = data;
               this.markDirty();
               this._setStatus("✓", "ok");
@@ -315,8 +322,6 @@ export const backupViews = {
     };
     input.click();
   },
-
-  // ---------- Восстановление и удаление копий ----------
 
   async _backupRestore(name) {
     let res;
@@ -335,7 +340,6 @@ export const backupViews = {
     }
     const stamp = backupStamp(name) || name;
 
-    // Сначала просмотр копии, подтверждение — в окне просмотра
     this._showImportModal({
       title: "Восстановление из копии",
       fileName: stamp,
@@ -347,7 +351,6 @@ export const backupViews = {
         if (!data._templates) data._templates = {};
         if (!data._modules) data._modules = {};
 
-        // POST первым: при отказе сервера текущая база не трогается
         try {
           await this._hass.callApi("POST", "ujin/manifest", data);
         } catch (e) {
@@ -356,7 +359,6 @@ export const backupViews = {
           return;
         }
 
-        // POST прошёл — только теперь заменяем базу в редакторе
         this.manifest = data;
         this.markDirty();
         this._setStatus("✓", "ok");

@@ -2,8 +2,7 @@
 
 export const TYPES = [
   "sensor", "binary_sensor", "switch", "light", "valve", "climate",
-  "button", "select", "number", "text", "cover", "fan", "humidifier",
-  "lock", "media_player", "vacuum", "water_heater", "siren", "update", "event"
+  "button", "select", "number", "cover"
 ];
 
 export const CATEGORIES = ["main", "config", "diagnostic"];
@@ -63,17 +62,7 @@ export const TYPE_TO_DOMAIN = {
   button: "button",
   select: "select",
   number: "number",
-  text: "text",
-  cover: "cover",
-  fan: "fan",
-  humidifier: "humidifier",
-  lock: "lock",
-  media_player: "media_player",
-  vacuum: "vacuum",
-  water_heater: "water_heater",
-  siren: "siren",
-  update: "update",
-  event: "event"
+  cover: "cover"
 };
 
 export const SEC_TO_DOMAIN = {
@@ -86,12 +75,9 @@ export const SEC_TO_DOMAIN = {
   buttons: "button",
   selects: "select",
   numbers: "number",
-  texts: "text",
   covers: "cover"
 };
 
-// Допустимые device_class по типам (нижний регистр, как в HA).
-// Пустой список — device_class для платформы не применяется.
 export const DEVICE_CLASSES_BY_TYPE = {
   sensor: [
     "", "apparent_power", "aqi", "area", "atmospheric_pressure", "battery",
@@ -121,7 +107,6 @@ export const DEVICE_CLASSES_BY_TYPE = {
   button: [""],
   select: [""],
   number: [""],
-  text: [""],
   cover: [
     "", "awning", "blind", "curtain", "damper", "door", "garage",
     "garage_door", "gate", "shade", "shutter", "window",
@@ -178,10 +163,11 @@ export const TYPE_FIELDS = {
     "signal", "name", "name_key", "category", "icon",
     "features", "cloud",
   ],
-  text: [
-    "signal", "name", "name_key", "category", "icon", "cloud",
-  ],
   cover: [
-    "signal", "name", "name_key", "category", "icon", "cloud",
+    "signal", "name", "name_key", "category", "icon",
+    "device_class", "inverted_by",
+    "position_signal", "position_max",
+    "tilt_signal", "tilt_max",
+    "cloud",
   ],
 };

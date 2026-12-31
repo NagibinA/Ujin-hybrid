@@ -48,23 +48,57 @@ export const signalHintsViews = {
     this._refreshSignalHintsList();
   },
 
-  _refreshSignalHintsList() {
-    const listEl = this.shadowRoot.getElementById("signal-hints-list");
-    if (!listEl) return;
-    const oldScroll = listEl.scrollTop || 0;
-    listEl.innerHTML = this._renderSignalHintItems();
-    listEl.scrollTop = oldScroll;
+  _signalHintsTypeFilter(value) {
+    this.signalHintsTypeFilter = value || "";
+    this._refreshSignalHintsList();
   },
 
-  _renderSignalHintItems() {
+  _signalHintsCategoryFilter(value) {
+    this.signalHintsCategoryFilter = value || "";
+    this._refreshSignalHintsList();
+  },
+
+  _signalHintsResetFilters() {
+    this.signalHintsSearch = "";
+    this.signalHintsTypeFilter = "";
+    this.signalHintsCategoryFilter = "";
+    this._refreshSignalHintsList();
+  },
+
+  _signalHintsFilteredEntries() {
     const q = (this.signalHintsSearch || "").toLowerCase();
-    const entries = Object.entries(SIGNAL_HINTS)
+    const tf = this.signalHintsTypeFilter || "";
+    const cf = this.signalHintsCategoryFilter || "";
+    return Object.entries(SIGNAL_HINTS)
       .filter(([signal, h]) => {
+        if (tf && (h.type || "") !== tf) return false;
+        if (cf && (h.category || "") !== cf) return false;
         if (!q) return true;
-        const hay = `${signal} ${h.name || ""} ${h.description || ""} ${h.type || ""}`.toLowerCase();
+        const hay = `${signal} ${h.name || ""} ${h.description || ""} ${h.type || ""} ${h.category || ""}`.toLowerCase();
         return hay.includes(q);
       })
       .sort((a, b) => a[0].localeCompare(b[0]));
+  },
+
+  _refreshSignalHintsList() {
+    const listEl = this.shadowRoot.getElementById("signal-hints-list");
+    if (listEl) {
+      const oldScroll = listEl.scrollTop || 0;
+      listEl.innerHTML = this._renderSignalHintItems();
+      listEl.scrollTop = oldScroll;
+    }
+    const cnt = this.shadowRoot.getElementById("signal-hints-count");
+    if (cnt) cnt.textContent = this._signalHintsCounterText();
+  },
+
+  _signalHintsCounterText() {
+    const total = Object.keys(SIGNAL_HINTS || {}).length;
+    const shown = this._signalHintsFilteredEntries().length;
+    return shown === total ? `всего: ${total}` : `показано ${shown} из ${total}`;
+  },
+
+  _renderSignalHintItems() {
+    const entries = this._signalHintsFilteredEntries();
 
     if (entries.length === 0) {
       return `<div class="hint" style="padding:8px;">Нет подходящих ключей.</div>`;
@@ -75,6 +109,7 @@ export const signalHintsViews = {
       const key = this._signalHintKey(signal);
       const isOpen = this.openSignalHints.has(key);
       const typeBadge = h.type ? `<span class="badge">${esc(h.type)}</span>` : "";
+      const catBadge = h.category ? `<span class="badge usage">${esc(h.category)}</span>` : "";
       const name = h.name || signal;
 
       const body = `
@@ -115,6 +150,7 @@ export const signalHintsViews = {
             <span class="sig">${esc(signal)}</span>
             <span class="key">${esc(name)}</span>
             ${typeBadge}
+            ${catBadge}
           </div>
           ${body}
         </div>
@@ -131,7 +167,7 @@ export const signalHintsViews = {
       <div class="dev-head" style="cursor:pointer; user-select:none;" onclick="this.getRootNode().host.toggleSignalHintsCollapsed()">
         <span class="tri">${collapsed ? "▶" : "▼"}</span>
         <b>База ключей</b>
-        <span class="key">${keys.length}</span>
+        <span class="key" id="signal-hints-count">${esc(this._signalHintsCounterText())}</span>
         <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addSignalHint()">добавить ключ</button>
         <button class="small primary" onclick="event.stopPropagation(); this.getRootNode().host.saveSignalHints()">сохранить базу</button>
       </div>
@@ -141,13 +177,30 @@ export const signalHintsViews = {
       return `<div class="card">${head}</div>`;
     }
 
+    const typeSel = renderSelect(
+      ["", ...TYPES],
+      this.signalHintsTypeFilter || "",
+      `this.getRootNode().host._signalHintsTypeFilter(this.value)`
+    );
+    const catSel = renderSelect(
+      ["", ...CATEGORIES],
+      this.signalHintsCategoryFilter || "",
+      `this.getRootNode().host._signalHintsCategoryFilter(this.value)`
+    );
+
     return `
       <div class="card">
         ${head}
         <div class="dev-body">
-          <input class="search-input" type="text" placeholder="Поиск по ключу / названию / описанию..."
-            value="${esc(this.signalHintsSearch || "")}"
-            oninput="this.getRootNode().host._signalHintsSearchInput(this.value)">
+          <div class="ui-filter-row">
+            <input class="ui-filter-input" type="text"
+              placeholder="Поиск по ключу / названию / описанию..."
+              value="${esc(this.signalHintsSearch || "")}"
+              oninput="this.getRootNode().host._signalHintsSearchInput(this.value)">
+            <div class="ui-filter-select">${typeSel}</div>
+            <div class="ui-filter-select">${catSel}</div>
+            <button class="ui-filter-btn" onclick="this.getRootNode().host._signalHintsResetFilters()">сбросить</button>
+          </div>
           <div id="signal-hints-list" class="scroll-block" style="border:none; background:transparent; padding:0;">
             ${this._renderSignalHintItems()}
           </div>

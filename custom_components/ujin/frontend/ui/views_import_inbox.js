@@ -9,12 +9,12 @@ import { SIGNAL_HINTS } from "./signal_hints.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
-  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+  "buttons", "lights", "valves", "climate", "covers", "meters",
 ];
 
 const TYPES_LIST = [
   "sensor", "binary_sensor", "switch", "number", "select",
-  "button", "light", "valve", "climate", "text", "cover",
+  "button", "light", "valve", "climate", "cover",
 ];
 
 const SECTION_BY_TYPE = {
@@ -27,7 +27,6 @@ const SECTION_BY_TYPE = {
   button: "buttons",
   select: "selects",
   number: "numbers",
-  text: "texts",
   cover: "covers",
   meter: "meters",
 };
@@ -312,7 +311,7 @@ export const importInboxViews = {
         model: modelName,
         base: {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-          lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+          lights: [], valves: [], climate: [], buttons: [], selects: [],
           covers: []
         },
         versions: {}
@@ -324,7 +323,7 @@ export const importInboxViews = {
       if (!dev.base) {
         dev.base = {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-          lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+          lights: [], valves: [], climate: [], buttons: [], selects: [],
           covers: []
         };
       }
@@ -339,7 +338,7 @@ export const importInboxViews = {
     if (!dev.versions[ver]) {
       dev.versions[ver] = {
         switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-        lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+        lights: [], valves: [], climate: [], buttons: [], selects: [],
         covers: []
       };
     }

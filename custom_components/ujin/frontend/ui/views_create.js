@@ -11,7 +11,7 @@ import { SIGNAL_HINTS } from "./signal_hints.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
-  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+  "buttons", "lights", "valves", "climate", "covers", "meters",
 ];
 
 const ALL_FIELDS = [
@@ -22,6 +22,7 @@ const ALL_FIELDS = [
   "text", "timestamp", "utc", "reset_after",
   "enabled_by", "inverted_by",
   "brightness_max_key", "alarm_key",
+  "position_signal", "position_max", "tilt_signal", "tilt_max",
   "cloud", "disabled", "reason",
 ];
 
@@ -34,6 +35,7 @@ export const createViews = {
       text: false, timestamp: false, utc: "", reset_after: "",
       cloud: false, disabled: false, reason: "",
       enabled_by: "", inverted_by: "", brightness_max_key: "", alarm_key: "",
+      position_signal: "", position_max: "", tilt_signal: "", tilt_max: "",
       value_map: {}, options: [], features: {},
       fields: null,
       _target: null,
@@ -373,6 +375,10 @@ export const createViews = {
     if (has("inverted_by")) html += refSelect("inverted_by");
     if (has("brightness_max_key")) html += refSelect("brightness_max_key");
     if (has("alarm_key")) html += refSelect("alarm_key");
+    if (has("position_signal")) html += refSelect("position_signal");
+    if (has("position_max")) html += `<div class="field"><label>position_max</label><input type="number" value="${esc(d.position_max ?? "")}" oninput="${upd}('position_max', this.value === '' ? '' : Number(this.value))"></div>`;
+    if (has("tilt_signal")) html += refSelect("tilt_signal");
+    if (has("tilt_max")) html += `<div class="field"><label>tilt_max</label><input type="number" value="${esc(d.tilt_max ?? "")}" oninput="${upd}('tilt_max', this.value === '' ? '' : Number(this.value))"></div>`;
 
     return html;
   },
@@ -537,6 +543,10 @@ export const createViews = {
     if (d.inverted_by && d.inverted_by.trim()) tpl.inverted_by = d.inverted_by.trim();
     if (d.brightness_max_key && d.brightness_max_key.trim()) tpl.brightness_max_key = d.brightness_max_key.trim();
     if (d.alarm_key && d.alarm_key.trim()) tpl.alarm_key = d.alarm_key.trim();
+    if (d.position_signal && d.position_signal.trim()) tpl.position_signal = d.position_signal.trim();
+    if (d.position_max !== "" && d.position_max !== null && d.position_max !== undefined) tpl.position_max = Number(d.position_max);
+    if (d.tilt_signal && d.tilt_signal.trim()) tpl.tilt_signal = d.tilt_signal.trim();
+    if (d.tilt_max !== "" && d.tilt_max !== null && d.tilt_max !== undefined) tpl.tilt_max = Number(d.tilt_max);
     if (d.utc !== "" && d.utc !== null && d.utc !== undefined) {
       const v = d.utc;
       if (typeof v === "string" && v.trim() !== "" && isNaN(Number(v))) tpl.utc = v.trim();
@@ -656,7 +666,7 @@ export const createViews = {
       model: (d.model || "").trim() || clean,
       base: {
         switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-        lights: [], valves: [], climate: [], buttons: [], selects: [], texts: [],
+        lights: [], valves: [], climate: [], buttons: [], selects: [],
         covers: [], unclear: []
       },
       versions: {}

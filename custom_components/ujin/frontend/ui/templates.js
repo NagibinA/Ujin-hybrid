@@ -14,6 +14,7 @@ const ALL_FIELDS = [
   "text", "timestamp", "utc", "reset_after",
   "enabled_by", "inverted_by",
   "brightness_max_key", "alarm_key",
+  "position_signal", "position_max", "tilt_signal", "tilt_max",
   "cloud", "disabled", "reason",
 ];
 
@@ -27,9 +28,9 @@ export function renderTemplates(host) {
       <span class="tri">${collapsed ? "▶" : "▼"}</span>
       <b>Шаблоны</b>
       <span class="key">${keys.length}</span>
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addTemplate()">создать шаблон</button>
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateExport()">выгрузить</button>
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateImport()">загрузить из файла</button>
+      <button class="ui-filter-btn primary" onclick="event.stopPropagation(); this.getRootNode().host.addTemplate()">создать шаблон</button>
+      <button class="ui-filter-btn" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateExport()">выгрузить</button>
+      <button class="ui-filter-btn" onclick="event.stopPropagation(); this.getRootNode().host.openTemplateImport()">загрузить из файла</button>
     </div>
   `;
 
@@ -57,17 +58,17 @@ export function renderTemplates(host) {
     <div class="card">
       ${head}
       <div class="dev-body">
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
-          <input class="search-input" style="flex:1; min-width:180px; margin:0;" type="text"
+        <div class="ui-filter-row">
+          <input class="ui-filter-input" type="text"
             placeholder="Поиск по ключу / signal / типу / названию..."
             value="${esc(host.templateSearch || "")}"
             oninput="this.getRootNode().host._tplSearchInput(this.value)">
-          <div style="min-width:150px;">${typeSel}</div>
-          <button id="tpl-only-unused-btn" class="small ${onlyUnusedBtnClass}" title="Только неиспользуемые (usage=0)"
+          <div class="ui-filter-select">${typeSel}</div>
+          <button id="tpl-only-unused-btn" class="ui-filter-btn ${onlyUnusedBtnClass}" title="Только неиспользуемые (usage=0)"
             onclick="this.getRootNode().host._tplToggleOnlyUnused()">неиспользуемые</button>
-          <button id="tpl-only-bad-dc-btn" class="small ${onlyBadDcBtnClass}" title="Только с несовместимым device_class"
+          <button id="tpl-only-bad-dc-btn" class="ui-filter-btn ${onlyBadDcBtnClass}" title="Только с несовместимым device_class"
             onclick="this.getRootNode().host._tplToggleOnlyBadDc()">несовместимый класс</button>
-          <button id="tpl-reset-filters-btn" class="small" onclick="this.getRootNode().host._tplResetFilters()">сбросить фильтры</button>
+          <button id="tpl-reset-filters-btn" class="ui-filter-btn" onclick="this.getRootNode().host._tplResetFilters()">сбросить фильтры</button>
         </div>
         <div class="scroll-block" id="templates-list">
           ${host._renderTemplateItems()}
@@ -169,7 +170,6 @@ function _renderTemplateFields(host, tplKey, tpl) {
   if (has("unit")) fieldsHtml += `<div class="field"><label title="unit">Единица измерения</label>${renderSelect(UNITS, tpl.unit, `${upd},'unit',this.value)`)}</div>`;
   if (has("state_class")) fieldsHtml += `<div class="field"><label title="state_class">Класс состояния</label>${renderSelect(STATE_CLASSES, tpl.state_class, `${upd},'state_class',this.value)`)}</div>`;
 
-  // --- min / max / step ---
   if (has("min")) fieldsHtml += `
     <div class="field"><label title="min">min</label>
       <input type="number" value="${esc(tpl.min ?? "")}"
@@ -197,6 +197,22 @@ function _renderTemplateFields(host, tplKey, tpl) {
   if (has("inverted_by")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "inverted_by", tpl.inverted_by, knownList);
   if (has("brightness_max_key")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "brightness_max_key", tpl.brightness_max_key, knownList);
   if (has("alarm_key")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "alarm_key", tpl.alarm_key, knownList);
+
+  if (has("position_signal")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "position_signal", tpl.position_signal, knownList);
+  if (has("position_max")) fieldsHtml += `
+    <div class="field"><label title="position_max">position_max</label>
+      <input type="number" value="${esc(tpl.position_max ?? "")}"
+        onchange="${upd},'position_max', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+  if (has("tilt_signal")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "tilt_signal", tpl.tilt_signal, knownList);
+  if (has("tilt_max")) fieldsHtml += `
+    <div class="field"><label title="tilt_max">tilt_max</label>
+      <input type="number" value="${esc(tpl.tilt_max ?? "")}"
+        onchange="${upd},'tilt_max', this.value === '' ? '' : Number(this.value))">
+    </div>
+  `;
+
   if (has("text")) fieldsHtml += `<div class="field"><label title="text">Текст</label><input type="checkbox" ${tpl.text ? "checked" : ""} onchange="${upd},'text',this.checked)"></div>`;
   if (has("timestamp")) fieldsHtml += `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${tpl.timestamp ? "checked" : ""} onchange="${upd},'timestamp',this.checked)"></div>`;
   if (has("utc")) fieldsHtml += renderTemplateRefSelect(host, tplKey, "utc", tpl.utc, knownList);
@@ -295,6 +311,8 @@ function renderTemplateRefSelect(host, tplKey, field, current, knownList) {
     brightness_max_key: "Ключ макс. яркости",
     alarm_key: "Ключ тревоги",
     utc: "Смещение UTC",
+    position_signal: "Сигнал позиции",
+    tilt_signal: "Сигнал наклона",
   };
   const label = labels[field] || field;
 

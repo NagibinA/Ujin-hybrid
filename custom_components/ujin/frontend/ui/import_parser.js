@@ -1,10 +1,9 @@
 // ui/import_parser.js
 
 const SERVICE_KEYS = new Set([
-  "ver", "ip", "udpp", "n", "token", "stat", "hp", "csc", "pan_id",
-  "ble-mac", "ble-name", "ble-scan", "hub-mode", "crash-rp", "dl_upd",
-  "upd_progress", "alw-rjn", "ls-led", "rs-led", "scen", "clr-set",
-  "lds-cnt", "z-join", "time", "time-utc", "last_reboot", "ble-type",
+  "ver", "ip", "udpp", "n", "token",  "hp", "csc", "pan_id",
+  "ble-mac",  "ble-scan", "hub-mode", "crash-rp", "dl_upd",
+  "upd_progress", "alw-rjn", "scen", "tcp-srv", "ext_mod",
   "msensor-sn", "device-name", "_model", "cs", "controller", "m", "serial"
 ]);
 
@@ -121,7 +120,6 @@ const SECTION_BY_TYPE = {
   button: "buttons",
   select: "selects",
   number: "numbers",
-  text: "texts",
   cover: "covers",
   meter: "meters",
 };

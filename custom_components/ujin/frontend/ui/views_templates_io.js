@@ -184,14 +184,14 @@ export const templateIoViews = {
         ${ex.mode === "selected" ? `
           <div class="meta-block">
             <div class="meta-title">Выбор шаблонов</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
-              <button class="small" onclick="this.getRootNode().host._tplExportSelectAll()">выбрать все</button>
-              <button class="small" onclick="this.getRootNode().host._tplExportClear()">снять выделение</button>
-              <input class="search-input" style="flex:1; min-width:180px; margin:0;" type="text"
+            <div class="ui-filter-row">
+              <button class="ui-filter-btn" onclick="this.getRootNode().host._tplExportSelectAll()">выбрать все</button>
+              <button class="ui-filter-btn" onclick="this.getRootNode().host._tplExportClear()">снять выделение</button>
+              <input class="ui-filter-input" type="text"
                 placeholder="Поиск по ключу / signal / типу / названию..."
                 value="${esc(ex.search || "")}"
                 oninput="this.getRootNode().host._tplExportSearchInput(this.value)">
-              <div style="min-width:150px;">${typeSel}</div>
+              <div class="ui-filter-select">${typeSel}</div>
             </div>
             <div class="list-scroll" id="tpl-export-list">${this._renderTplExportRows()}</div>
           </div>

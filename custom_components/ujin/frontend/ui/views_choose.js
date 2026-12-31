@@ -3,7 +3,7 @@ import { esc, renderSelect, templateCategoryError } from "./helpers.js";
 
 const SECTIONS = [
   "sensors", "binary_sensors", "switches", "numbers", "selects",
-  "buttons", "lights", "valves", "climate", "texts", "covers", "meters",
+  "buttons", "lights", "valves", "climate", "covers", "meters",
 ];
 
 const SECTION_TO_TYPE = {
@@ -16,7 +16,6 @@ const SECTION_TO_TYPE = {
   lights: "light",
   valves: "valve",
   climate: "climate",
-  texts: "text",
   covers: "cover",
   meters: "sensor",
 };

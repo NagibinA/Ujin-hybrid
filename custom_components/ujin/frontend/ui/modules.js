@@ -10,7 +10,7 @@ export function renderModules(host) {
       <span class="tri">${collapsed ? "▶" : "▼"}</span>
       <b>Модули</b>
       <span class="key">${ids.length}</span>
-      <button class="small" onclick="event.stopPropagation(); this.getRootNode().host.addModule()">создать модуль</button>
+      <button class="ui-filter-btn primary" onclick="event.stopPropagation(); this.getRootNode().host.addModule()">создать модуль</button>
     </div>
   `;
 
