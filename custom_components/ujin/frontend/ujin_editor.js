@@ -47,6 +47,8 @@ class UjinEditorPanel extends HTMLElement {
     this.devicesCollapsed = false;
     this.signalHintsCollapsed = false;
     this.signalHintsSearch = "";
+    this.signalHintsTypeFilter = "";
+    this.signalHintsCategoryFilter = "";
     this.templateSearch = "";
     this.templateTypeFilter = "";
     this.templateOnlyUnused = false;
@@ -70,6 +72,8 @@ class UjinEditorPanel extends HTMLElement {
     this._devImport = null;
     this._devImportResult = null;
     this._lastDeviceImportSnapshot = null;
+    this._inboxCacheList = null;
+    this._inboxCacheFiles = null;
     this._dirty = false;
     this._beforeUnloadBound = false;
 
@@ -242,6 +246,38 @@ class UjinEditorPanel extends HTMLElement {
         .devices-block .card { margin-bottom: 3px; border-radius: 6px; }
         .devices-block .dev-head { padding: 4px 10px; }
         .devices-block .dev-head .model-badge { font-size: 11px; }
+
+        /* Единая строка фильтров (поиск + селекты + кнопки) */
+        .ui-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+        .ui-filter-input {
+          flex: 1; min-width: 180px; margin: 0;
+          height: 32px; padding: 0 8px;
+          border: 1px solid #d7dde3; border-radius: 6px;
+          font: inherit; font-size: 13px; box-sizing: border-box;
+          background: #fff; color: #1c2733;
+        }
+        .ui-filter-input:focus { outline: none; border-color: #1a6fd4; }
+        .ui-filter-select {
+          min-width: 130px;
+        }
+        .ui-filter-select select {
+          width: 100%;
+          height: 32px; padding: 0 6px;
+          border: 1px solid #d7dde3; border-radius: 6px;
+          font: inherit; font-size: 13px; box-sizing: border-box;
+          background: #fff; color: #1c2733;
+        }
+        .ui-filter-select select:focus { outline: none; border-color: #1a6fd4; }
+        .ui-filter-btn {
+          height: 32px; padding: 0 12px;
+          border: 1px solid #d7dde3; border-radius: 6px;
+          font: inherit; font-size: 13px; box-sizing: border-box;
+          background: #fff; color: #1c2733; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 6px;
+        }
+        .ui-filter-btn:hover { border-color: #1a6fd4; color: #1a6fd4; }
+        .ui-filter-btn.primary { background: #1a6fd4; border-color: #1a6fd4; color: #fff; }
+        .ui-filter-btn.primary:hover { background: #155cb0; color: #fff; }
 
       </style>
       <header>
@@ -496,6 +532,7 @@ class UjinEditorPanel extends HTMLElement {
 
     if (this.currentView === "help") {
       div.innerHTML = this.renderHelpPage();
+      this._bindHelpPage();
       return;
     }
     if (this.currentTab === "signals" && !this.currentView) {
@@ -631,6 +668,9 @@ class UjinEditorPanel extends HTMLElement {
       this.templatesCollapsed = false;
       this.modulesCollapsed = false;
       this.signalHintsCollapsed = false;
+
+      this._inboxCacheList = null;
+      this._inboxCacheFiles = null;
 
       this._dirty = false;
       this._setStatus("✓", "ok");
