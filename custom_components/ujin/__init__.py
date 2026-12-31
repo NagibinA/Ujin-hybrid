@@ -43,13 +43,14 @@ from . import manifest_entities
 from .manifest_entities import (
     async_get_manifest,
     manifest_device_name,
+    manifest_manufacturer,
     strip_empty_sections,
 )
 from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.10.6-editor (2026-12-28)"
+INTEGRATION_BUILD = "4.10.8-editor (2026-12-31)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
@@ -1030,7 +1031,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         for serial in list(dev_by_serial):
             if str(dev_by_serial[serial]["id"]) not in present:
-                dev_by_serial.pop(serial)
+                dev_by_serial.pop(serial, None)
 
         for serial, dev in dev_by_serial.items():
             local_device = hub.devices.get(serial)
@@ -1133,13 +1134,14 @@ def _sync_registry(
         model = dev.get("_model") or ""
         ver = (dev.get("signals") or {}).get("ver")
         sw_version = str(ver) if ver not in (None, "") else None
+        manufacturer = manifest_manufacturer(model) or "Ujin"
 
         device_entry = dev_reg.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, str(dev["id"]))},
             suggested_area=area.name,
             name=desired_name,
-            manufacturer="Ujin",
+            manufacturer=manufacturer,
             model=model or None,
             sw_version=sw_version,
         )
@@ -1148,6 +1150,8 @@ def _sync_registry(
             dev_reg.async_update_device(device_entry.id, model=model)
         if sw_version and device_entry.sw_version != sw_version:
             dev_reg.async_update_device(device_entry.id, sw_version=sw_version)
+        if device_entry.manufacturer != manufacturer:
+            dev_reg.async_update_device(device_entry.id, manufacturer=manufacturer)
 
         if device_entry.name != desired_name:
             dev_reg.async_update_device(device_entry.id, name=desired_name)
@@ -1179,9 +1183,6 @@ async def async_send_device_changes(
     is_virtual = bool(device is not None and device.is_virtual)
 
     if is_virtual:
-        # Дочернее (виртуальное) устройство:
-        # 1) локально через контроллера — только если включена экспериментальная опция;
-        # 2) иначе — сразу облако (локальный путь для виртуальных не пробуем).
         options = {}
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is not None:

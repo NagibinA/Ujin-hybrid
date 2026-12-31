@@ -90,6 +90,8 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
                 continue
             if mode not in hvac_modes:
                 hvac_modes.append(mode)
+        if not hvac_modes:
+            hvac_modes = [HVACMode.OFF]
         self._attr_hvac_modes = hvac_modes
 
         self._attr_preset_modes = [p["name"] for p in self._preset_map if "name" in p]
@@ -237,14 +239,14 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
         return None
 
     @property
-    def native_current_temperature(self) -> float | None:
+    def current_temperature(self) -> float | None:
         signal = self._current_signal()
         if not signal:
             return None
         return _as_float(self._signals.get(signal))
 
     @property
-    def native_target_temperature(self) -> float | None:
+    def target_temperature(self) -> float | None:
         return _as_float(self._signals.get(self._target_signal))
 
     @property
@@ -265,8 +267,8 @@ class UjinThermostat(UjinManifestEntity, ClimateEntity):
                 off_action = HVACAction.IDLE
             return on_action if value_is_on(relay) else off_action
         # Сигнала обратной связи нет — оцениваем по разнице температур
-        current = self.native_current_temperature
-        target = self.native_target_temperature
+        current = self.current_temperature
+        target = self.target_temperature
         if current is None or target is None:
             return None
         return HVACAction.HEATING if current < target - 0.3 else HVACAction.IDLE

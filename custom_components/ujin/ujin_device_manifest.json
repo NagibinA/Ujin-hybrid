@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.6",
-    "created": "2026-12-28",
-    "integration_version": "4.10.6"
+    "manifest_version": "4.8",
+    "created": "2026-12-31",
+    "integration_version": "4.10.8"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -43,15 +43,6 @@
       "category": "diagnostic",
       "icon": "mdi:card-text-outline",
       "text": true
-    },
-    "RSSI": {
-      "type": "sensor",
-      "signal": "rssi",
-      "name_key": "sensor_rssi",
-      "category": "diagnostic",
-      "device_class": "SIGNAL_STRENGTH",
-      "unit": "dBm",
-      "state_class": "MEASUREMENT"
     },
     "LQI": {
       "type": "sensor",
@@ -109,7 +100,7 @@
       "device_class": "HUMIDITY",
       "unit": "%",
       "state_class": "MEASUREMENT",
-      "enabled_by": "term-en",
+      "enabled_by": "qua-en",
       "cloud": true
     },
     "LUX": {
@@ -546,16 +537,6 @@
       "type": "number",
       "signal": "led-bright",
       "name": "Яркость индикатора",
-      "category": "config",
-      "icon": "mdi:brightness-6",
-      "min": 0,
-      "max": 50,
-      "step": 1
-    },
-    "LED_BRIGHT_LED": {
-      "type": "number",
-      "signal": "led-bright",
-      "name": "Яркость светодиодов",
       "category": "config",
       "icon": "mdi:brightness-6",
       "min": 0,
@@ -1067,7 +1048,7 @@
       "name": "Последнее нажатие кнопки 1 в",
       "device_class": "timestamp",
       "text": true,
-      "icon": "phu:button",
+      "icon": "mdi:clock-in",
       "timestamp": true,
       "utc": 180
     },
@@ -1077,7 +1058,7 @@
       "name": "Последнее нажатие кнопки в",
       "device_class": "timestamp",
       "text": true,
-      "icon": "phu:button",
+      "icon": "mdi:clock-in",
       "timestamp": true,
       "utc": 180
     },
@@ -1115,12 +1096,12 @@
       "device_class": "timestamp",
       "utc": "time-utc",
       "text": true,
-      "icon": "phu:button"
+      "icon": "mdi:clock-in"
     },
     "PIR_TIME": {
       "type": "sensor",
       "signal": "pir-time",
-      "name": "Время движения",
+      "name": "Время последнего движения",
       "category": "diagnostic",
       "text": true,
       "timestamp": true,
@@ -1179,6 +1160,398 @@
       "name": "Firmware update available",
       "category": "diagnostic",
       "device_class": "UPDATE"
+    },
+    "RSSI": {
+      "type": "sensor",
+      "signal": "rssi",
+      "name_key": "sensor_rssi",
+      "category": "diagnostic",
+      "device_class": "SIGNAL_STRENGTH",
+      "unit": "dBm",
+      "state_class": "MEASUREMENT"
+    },
+    "IN1C": {
+      "type": "select",
+      "signal": "in1c",
+      "name": "При замыкании входа 1",
+      "category": "config",
+      "options": [
+        {
+          "value": 0,
+          "label": "Не выбрано"
+        },
+        {
+          "value": 1,
+          "label": "Включить реле 1"
+        },
+        {
+          "value": 2,
+          "label": "Включить реле 2"
+        },
+        {
+          "value": 3,
+          "label": "Включить реле 1 и 2"
+        },
+        {
+          "value": 4,
+          "label": "Выключить реле 1"
+        },
+        {
+          "value": 5,
+          "label": "Выключить реле 2"
+        },
+        {
+          "value": 6,
+          "label": "Выключить реле 1 и 2"
+        },
+        {
+          "value": 7,
+          "label": "Инвертировать реле 1"
+        },
+        {
+          "value": 8,
+          "label": "Инвертировать реле 2"
+        },
+        {
+          "value": 9,
+          "label": "Инвертировать реле 1 и 2"
+        },
+        {
+          "value": 10,
+          "label": "Включить реле 1 и выключить реле 2"
+        },
+        {
+          "value": 11,
+          "label": "Включить реле 2 и выключить реле 1"
+        },
+        {
+          "value": 12,
+          "label": "Включить реле 1 если включено реле 2"
+        },
+        {
+          "value": 13,
+          "label": "Включить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 14,
+          "label": "Выключить реле 1 если включено реле 2"
+        },
+        {
+          "value": 15,
+          "label": "Выключить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 16,
+          "label": "Включить реле 2 если включено реле 1"
+        },
+        {
+          "value": 17,
+          "label": "Включить реле 2 если выключено реле 1"
+        },
+        {
+          "value": 18,
+          "label": "Выключить реле 2 если включено реле 1"
+        },
+        {
+          "value": 19,
+          "label": "Выключить реле 2 если выключено реле 1"
+        }
+      ],
+      "icon": "mdi:cogs"
+    },
+    "IN2C": {
+      "type": "select",
+      "signal": "in2c",
+      "name": "При замыкании входа 2",
+      "category": "config",
+      "options": [
+        {
+          "value": 0,
+          "label": "Не выбрано"
+        },
+        {
+          "value": 1,
+          "label": "Включить реле 1"
+        },
+        {
+          "value": 2,
+          "label": "Включить реле 2"
+        },
+        {
+          "value": 3,
+          "label": "Включить реле 1 и 2"
+        },
+        {
+          "value": 4,
+          "label": "Выключить реле 1"
+        },
+        {
+          "value": 5,
+          "label": "Выключить реле 2"
+        },
+        {
+          "value": 6,
+          "label": "Выключить реле 1 и 2"
+        },
+        {
+          "value": 7,
+          "label": "Инвертировать реле 1"
+        },
+        {
+          "value": 8,
+          "label": "Инвертировать реле 2"
+        },
+        {
+          "value": 9,
+          "label": "Инвертировать реле 1 и 2"
+        },
+        {
+          "value": 10,
+          "label": "Включить реле 1 и выключить реле 2"
+        },
+        {
+          "value": 11,
+          "label": "Включить реле 2 и выключить реле 1"
+        },
+        {
+          "value": 12,
+          "label": "Включить реле 1 если включено реле 2"
+        },
+        {
+          "value": 13,
+          "label": "Включить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 14,
+          "label": "Выключить реле 1 если включено реле 2"
+        },
+        {
+          "value": 15,
+          "label": "Выключить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 16,
+          "label": "Включить реле 2 если включено реле 1"
+        },
+        {
+          "value": 17,
+          "label": "Включить реле 2 если выключено реле 1"
+        },
+        {
+          "value": 18,
+          "label": "Выключить реле 2 если включено реле 1"
+        },
+        {
+          "value": 19,
+          "label": "Выключить реле 2 если выключено реле 1"
+        }
+      ],
+      "icon": "mdi:cogs"
+    },
+    "IN1O": {
+      "type": "select",
+      "signal": "in1o",
+      "name": "При размыкании входа 1",
+      "category": "config",
+      "options": [
+        {
+          "value": 0,
+          "label": "Не выбрано"
+        },
+        {
+          "value": 1,
+          "label": "Включить реле 1"
+        },
+        {
+          "value": 2,
+          "label": "Включить реле 2"
+        },
+        {
+          "value": 3,
+          "label": "Включить реле 1 и 2"
+        },
+        {
+          "value": 4,
+          "label": "Выключить реле 1"
+        },
+        {
+          "value": 5,
+          "label": "Выключить реле 2"
+        },
+        {
+          "value": 6,
+          "label": "Выключить реле 1 и 2"
+        },
+        {
+          "value": 7,
+          "label": "Инвертировать реле 1"
+        },
+        {
+          "value": 8,
+          "label": "Инвертировать реле 2"
+        },
+        {
+          "value": 9,
+          "label": "Инвертировать реле 1 и 2"
+        },
+        {
+          "value": 10,
+          "label": "Включить реле 1 и выключить реле 2"
+        },
+        {
+          "value": 11,
+          "label": "Включить реле 2 и выключить реле 1"
+        },
+        {
+          "value": 12,
+          "label": "Включить реле 1 если включено реле 2"
+        },
+        {
+          "value": 13,
+          "label": "Включить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 14,
+          "label": "Выключить реле 1 если включено реле 2"
+        },
+        {
+          "value": 15,
+          "label": "Выключить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 16,
+          "label": "Включить реле 2 если включено реле 1"
+        },
+        {
+          "value": 17,
+          "label": "Включить реле 2 если выключено реле 1"
+        },
+        {
+          "value": 18,
+          "label": "Выключить реле 2 если включено реле 1"
+        },
+        {
+          "value": 19,
+          "label": "Выключить реле 2 если выключено реле 1"
+        }
+      ],
+      "icon": "mdi:cogs"
+    },
+    "IN2O": {
+      "type": "select",
+      "signal": "in2o",
+      "name": "При размыкании входа 2",
+      "category": "config",
+      "options": [
+        {
+          "value": 0,
+          "label": "Не выбрано"
+        },
+        {
+          "value": 1,
+          "label": "Включить реле 1"
+        },
+        {
+          "value": 2,
+          "label": "Включить реле 2"
+        },
+        {
+          "value": 3,
+          "label": "Включить реле 1 и 2"
+        },
+        {
+          "value": 4,
+          "label": "Выключить реле 1"
+        },
+        {
+          "value": 5,
+          "label": "Выключить реле 2"
+        },
+        {
+          "value": 6,
+          "label": "Выключить реле 1 и 2"
+        },
+        {
+          "value": 7,
+          "label": "Инвертировать реле 1"
+        },
+        {
+          "value": 8,
+          "label": "Инвертировать реле 2"
+        },
+        {
+          "value": 9,
+          "label": "Инвертировать реле 1 и 2"
+        },
+        {
+          "value": 10,
+          "label": "Включить реле 1 и выключить реле 2"
+        },
+        {
+          "value": 11,
+          "label": "Включить реле 2 и выключить реле 1"
+        },
+        {
+          "value": 12,
+          "label": "Включить реле 1 если включено реле 2"
+        },
+        {
+          "value": 13,
+          "label": "Включить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 14,
+          "label": "Выключить реле 1 если включено реле 2"
+        },
+        {
+          "value": 15,
+          "label": "Выключить реле 1 если выключено реле 2"
+        },
+        {
+          "value": 16,
+          "label": "Включить реле 2 если включено реле 1"
+        },
+        {
+          "value": 17,
+          "label": "Включить реле 2 если выключено реле 1"
+        },
+        {
+          "value": 18,
+          "label": "Выключить реле 2 если включено реле 1"
+        },
+        {
+          "value": 19,
+          "label": "Выключить реле 2 если выключено реле 1"
+        }
+      ],
+      "icon": "mdi:cogs"
+    },
+    "TERM_NO_ENABLE": {
+      "type": "sensor",
+      "signal": "term",
+      "name_key": "term",
+      "category": "main",
+      "device_class": "TEMPERATURE",
+      "unit": "°C",
+      "state_class": "MEASUREMENT",
+      "cloud": true
+    },
+    "TIME": {
+      "type": "sensor",
+      "signal": "time",
+      "name": "Время устройства",
+      "category": "diagnostic",
+      "text": true,
+      "timestamp": true,
+      "utc": "time-utc"
+    },
+    "PIR_NO_ENABLE": {
+      "type": "binary_sensor",
+      "signal": "pir",
+      "name_key": "pir",
+      "category": "main",
+      "device_class": "MOTION",
+      "cloud": true
     }
   },
   "sensor_rf": {
@@ -1210,6 +1583,12 @@
         "IN1",
         "IN2",
         "UPDATE_AVAILABLE"
+      ],
+      "selects": [
+        "IN1C",
+        "IN2C",
+        "IN1O",
+        "IN2O"
       ]
     },
     "versions": {
@@ -1269,11 +1648,12 @@
         "TVOC",
         "AIR_PRESSURE",
         "AIR_IAQ",
-        "NOISE_DB",
         "PUSH_W1",
         "PUSH_W2",
         "BRD_TERM",
-        "PIR_TIME"
+        "PIR_TIME",
+        "NOISE_DB_NO_MIC",
+        "TIME"
       ],
       "numbers": [
         "LED_BRIGHT",
@@ -1303,9 +1683,6 @@
           "BPS",
           "KID_BL",
           "WET_CLEAN"
-        ],
-        "sensors": [
-          "NOISE_DB"
         ],
         "buttons": [
           "SHOW_YOU",
@@ -1410,7 +1787,7 @@
         "LD_BRK"
       ],
       "numbers": [
-        "LED_BRIGHT_LED"
+        "LED_BRIGHT"
       ],
       "valves": [
         "LEAK_VALVE"
@@ -1452,10 +1829,7 @@
         "AIR_PRESSURE",
         "AIR_IAQ",
         "NOISE_DB",
-        "PUSH_W1",
-        "PUSH_W2",
-        "BRD_TERM",
-        "PIR_TIME"
+        "BRD_TERM"
       ],
       "numbers": [
         "BR_LCD",
@@ -1673,7 +2047,7 @@
         "LD_BRK"
       ],
       "numbers": [
-        "LED_BRIGHT_LED"
+        "LED_BRIGHT"
       ],
       "valves": [
         "LEAK_VALVE"
@@ -1701,7 +2075,7 @@
         "EN_BZ_ALT"
       ],
       "binary_sensors": [
-        "PIR_NO_CLOUD",
+        "PIR",
         "PUSH_TIME1",
         "PUSH_TIME2",
         "PUSH_T2",
@@ -1736,7 +2110,7 @@
   },
   "zgb_thermostat_h368": {
     "device_name": "Термоголовка Ujin (Zigbee)",
-    "manufacturer": "Ujin",
+    "manufacturer": "Tuya",
     "model": "ujin-module-m1810",
     "base": {
       "switches": [
@@ -1758,7 +2132,8 @@
         "THERMOSTAT_SIMPLE"
       ]
     },
-    "versions": {}
+    "versions": {},
+    "photo": "/local/ujin/RHT-Z-H368.png"
   },
   "sdimmer_m32": {
     "device_name": "Lume",
@@ -1781,9 +2156,9 @@
         "TERM",
         "HUM",
         "LUX",
-        "RSSI_ALT",
-        "TVOC_PPB",
-        "CO2_PPM",
+        "RSSI",
+        "TVOC",
+        "CO2",
         "PIR_TIME",
         "BRD_TERM"
       ],
@@ -1808,7 +2183,7 @@
   },
   "zgb_gs361a_h04": {
     "device_name": "Термоголовка (Zigbee)",
-    "manufacturer": "Ujin",
+    "manufacturer": "Siterwell",
     "model": "zgb_gs361a_h04",
     "base": {
       "switches": [
@@ -1832,11 +2207,12 @@
         "THERMOSTAT_SIMPLE"
       ]
     },
-    "versions": {}
+    "versions": {},
+    "photo": "/local/ujin/GS361A-H04.png"
   },
   "zgb_wxkg01lm": {
     "device_name": "Wireless switch ",
-    "manufacturer": "Ujin",
+    "manufacturer": "Xiaomi",
     "model": "ujin-module-m1593",
     "base": {
       "binary_sensors": [
@@ -1854,11 +2230,10 @@
   },
   "zgb_ts0202": {
     "device_name": "Motion sensor",
-    "manufacturer": "Ujin",
     "model": "ujin-module-m1630",
     "base": {
       "binary_sensors": [
-        "PIR_NO_CLOUD"
+        "PIR_NO_ENABLE"
       ],
       "sensors": [
         "LQI",
@@ -1866,11 +2241,12 @@
         "BAT_LEVEL"
       ]
     },
-    "versions": {}
+    "versions": {},
+    "manufacturer": "Tuya",
+    "photo": "/local/ujin/ZP01.png"
   },
   "zgb_unknown": {
     "device_name": "Неизвестное устройство",
-    "manufacturer": "Ujin",
     "model": "zgb_unknown",
     "base": {
       "sensors": [
@@ -1880,11 +2256,12 @@
         "Z_IEEE"
       ]
     },
-    "versions": {}
+    "versions": {},
+    "photo": "/local/ujin/unknown.png"
   },
   "zgb_rr400zb": {
     "device_name": "Реле ZigBee",
-    "manufacturer": "Ujin",
+    "manufacturer": "Tuya",
     "model": "zgb_rr400zb",
     "base": {
       "switches": [

@@ -23,11 +23,9 @@ _MANIFEST_FILE = "ujin_device_manifest.json"
 _MERGE_SECTIONS = (
     "switches", "binary_sensors", "sensors", "meters",
     "numbers", "lights", "valves", "climate", "buttons", "selects",
+    "covers",
 )
-# unclear — только для совместимости при чтении старых файлов (плоский формат
-# и старые манифесты, где секция ещё встречается). В сборку не попадает
-# (_MERGE_SECTIONS её не содержит), при сохранении удаляется strip_empty_sections.
-_ALL_SECTIONS = _MERGE_SECTIONS + ("texts", "covers", "unclear")
+_ALL_SECTIONS = _MERGE_SECTIONS + ("texts", "unclear")
 
 _KIND_DOMAIN = {
     "switches": "switch",
@@ -40,6 +38,7 @@ _KIND_DOMAIN = {
     "climate": "climate",
     "buttons": "button",
     "selects": "select",
+    "covers": "cover",
 }
 
 _KIND_BY_SECTION = {
@@ -53,6 +52,7 @@ _KIND_BY_SECTION = {
     "climate": "climate",
     "buttons": "button",
     "selects": "select",
+    "covers": "cover",
 }
 
 _TYPE_TO_SECTION = {
@@ -67,6 +67,7 @@ _TYPE_TO_SECTION = {
     "climate": "climate",
     "button": "buttons",
     "select": "selects",
+    "cover": "covers",
 }
 
 _DEVICE_CLASSES_BY_TYPE: dict[str, frozenset[str]] = {
@@ -104,6 +105,10 @@ _DEVICE_CLASSES_BY_TYPE: dict[str, frozenset[str]] = {
         "problem", "running", "safety", "smoke", "sound", "tamper", "update",
         "vibration", "window",
     }),
+    "cover": frozenset({
+        "awning", "blind", "curtain", "damper", "door", "garage",
+        "garage_door", "gate", "shade", "shutter", "window",
+    }),
 }
 
 _SERVICE_BASES = (
@@ -132,6 +137,8 @@ def _allowed_device_classes(kind: str) -> frozenset[str]:
         return _DEVICE_CLASSES_BY_TYPE["sensor" if kind == "sensor" else "meter"]
     if kind in ("binary", "binary_sensor"):
         return _DEVICE_CLASSES_BY_TYPE["binary"]
+    if kind == "cover":
+        return _DEVICE_CLASSES_BY_TYPE["cover"]
     return frozenset()
 
 
@@ -311,6 +318,18 @@ class UjinManifest:
         name = body.get("device_name")
         return str(name) if name else None
 
+    def manufacturer(self, model: str | None) -> str | None:
+        if not model:
+            return None
+        key = _normalize_model(model)
+        if key not in self._data:
+            return None
+        body = self._data[key]
+        if not isinstance(body, dict):
+            return None
+        val = body.get("manufacturer")
+        return str(val) if val else None
+
 
 _manifest: UjinManifest | None = None
 _manifest_mtime: float | None = None
@@ -375,6 +394,12 @@ def manifest_device_name(model: str | None) -> str | None:
     return get_manifest().device_name(model)
 
 
+def manifest_manufacturer(model: str | None) -> str | None:
+    if not is_known_model(model):
+        return None
+    return get_manifest().manufacturer(model)
+
+
 @dataclass(slots=True)
 class ManifestSpec:
     signal: str
@@ -402,6 +427,11 @@ class ManifestSpec:
     utc: str | int | float | None = None
     reset_after: int | None = None
     features: dict[str, Any] | None = None
+    position_signal: str | None = None
+    position_max: float | None = None
+    tilt_signal: str | None = None
+    tilt_max: float | None = None
+    manufacturer: str | None = None
 
 
 def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
@@ -433,6 +463,8 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             uid = f"{uid}_sensor"
         elif kind == "light":
             uid = f"{uid}_light"
+        elif kind == "cover":
+            uid = f"{uid}_cover"
 
         safe_dc = _validate_device_class(dev_id, signal, kind, desc.get("device_class"))
 
@@ -462,5 +494,10 @@ def manifest_specs(dev: dict[str, Any], section: str) -> list[ManifestSpec]:
             utc=desc.get("utc"),
             reset_after=desc.get("reset_after"),
             features=desc.get("features"),
+            position_signal=desc.get("position_signal"),
+            position_max=desc.get("position_max"),
+            tilt_signal=desc.get("tilt_signal"),
+            tilt_max=desc.get("tilt_max"),
+            manufacturer=desc.get("manufacturer"),
         ))
     return out

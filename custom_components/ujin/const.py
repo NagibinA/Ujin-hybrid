@@ -13,6 +13,7 @@ PLATFORMS = [
     "select",
     "valve",
     "climate",
+    "cover",
 ]
 
 CONNECTION_MODE_LOCAL = "local"

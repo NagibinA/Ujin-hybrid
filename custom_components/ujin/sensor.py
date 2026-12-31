@@ -49,6 +49,18 @@ def _resolve_device_class(name: str | None) -> SensorDeviceClass | None:
     return None
 
 
+def _resolve_state_class(name: str | None) -> SensorStateClass | None:
+    if not name:
+        return None
+    member = getattr(SensorStateClass, str(name).upper(), None)
+    if member is not None:
+        return member
+    for candidate in SensorStateClass:
+        if candidate.value == str(name).lower():
+            return candidate
+    return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -106,7 +118,7 @@ async def async_setup_entry(
     def meter_factory(spec, coordinator, dev, hub, entry_id):
         dev_class = _resolve_device_class(spec.device_class)
         state_class = (
-            getattr(SensorStateClass, spec.state_class)
+            _resolve_state_class(spec.state_class)
             if spec.state_class else SensorStateClass.TOTAL_INCREASING
         )
         return UjinMeterSensor(
@@ -141,7 +153,10 @@ class UjinSensor(UjinManifestEntity, SensorEntity):
             self._attr_state_class = None
         else:
             self._attr_device_class = _resolve_device_class(spec.device_class)
-            if self._attr_device_class is not None:
+            explicit_sc = _resolve_state_class(spec.state_class)
+            if explicit_sc is not None:
+                self._attr_state_class = explicit_sc
+            elif self._attr_device_class is not None:
                 self._attr_state_class = SensorStateClass.MEASUREMENT
 
         self._attr_native_unit_of_measurement = spec.unit
@@ -256,7 +271,7 @@ class UjinDiagnosticsSensor(UjinEntity, SensorEntity):
         attrs: dict[str, Any] = {
             key: value
             for key, value in self._signals.items()
-            if key not in SECRET_KEYS
+            if key not in SECRET_KEYS and not key.startswith("_")
         }
         attrs["_model"] = self._dev.get("_model")
         attrs["_transport"] = self._transport

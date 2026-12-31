@@ -8,6 +8,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, SIGNAL_DEVICE_UPDATED, IP_ADDRESS_KEY
+from .manifest_entities import manifest_manufacturer
 
 
 class UjinEntity(CoordinatorEntity):
@@ -27,7 +28,6 @@ class UjinEntity(CoordinatorEntity):
         self._serial = int(dev["id"])
         self._dev_id = str(dev["id"])
         self._attr_unique_id = f"ujin_{self._dev_id}"
-        # По умолчанию считаем, что сигнал приходит из облака (если не переопределено)
         self._is_cloud = True
 
     @property
@@ -43,9 +43,7 @@ class UjinEntity(CoordinatorEntity):
         device = self._hub.devices.get(self._serial) if self._hub else None
         if self._transport == "local":
             return device.available if device is not None else False
-        # Транспорт cloud
         if not self._is_cloud:
-            # Сигнал не приходит из облака, и локально недоступен -> недоступно
             return False
         return bool(self._dev.get("_is_online", True))
 
@@ -56,10 +54,13 @@ class UjinEntity(CoordinatorEntity):
         ver = self._signals.get("ver")
         ip = self._signals.get(IP_ADDRESS_KEY)
 
+        model = self._dev.get("_model") or None
+        manufacturer = manifest_manufacturer(model) or "Ujin"
+
         info = {
             "identifiers": {(DOMAIN, self._dev_id)},
-            "manufacturer": "Ujin",
-            "model": self._dev.get("_model") or None,
+            "manufacturer": manufacturer,
+            "model": model,
             "sw_version": str(ver) if ver not in (None, "") else None,
             "suggested_area": f"{area} - {room}" if room else area,
         }

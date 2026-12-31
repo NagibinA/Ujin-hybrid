@@ -406,7 +406,7 @@
     "description": "Уровень сигнала датчика протечки"
   },
   "pir-en": {
-    "type": "sensor",
+    "type": "binary_sensor",
     "device_class": "",
     "unit": "",
     "state_class": "",
@@ -428,7 +428,7 @@
     "device_class": "",
     "unit": "",
     "state_class": "",
-    "category": "main",
+    "category": "diagnostic",
     "name": "update",
     "description": "Firmware update available"
   },
@@ -449,5 +449,374 @@
     "category": "main",
     "name": "Датчик освещенности",
     "description": "Наличие датчика освещенности"
+  },
+  "timeout": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Перерыв в работе",
+    "description": "Перерыв в работе (секунды)"
+  },
+  "ai-ns": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Ночной режим",
+    "description": "Время начала ночного режима (в секундах)"
+  },
+  "ai-ne": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Дневной режим",
+    "description": "Время начала дневного режима (в секундах)"
+  },
+  "qua-en": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Датчик качества воздуха",
+    "description": "Флаг наличия датчика качества воздуха"
+  },
+  "term-en": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Климатический датчик",
+    "description": "Наличие климатического датчика"
+  },
+  "btn-c1": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Количество нажатий кнопки",
+    "description": "Количество кликов кнопки"
+  },
+  "rele1-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инверсия 1 реле",
+    "description": "Управление реле 1 инвертировано"
+  },
+  "rele2-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инверсия 2 реле",
+    "description": "Управление реле 2 инвертировано"
+  },
+  "inrt2": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инерционность канал 2",
+    "description": "Инерционность канал 2"
+  },
+  "inrt1": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инерционность канал 1",
+    "description": "Инерционность канал 1"
+  },
+  "in1-mea": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Порог канал 2",
+    "description": "Порог переключения дискретного состояния, канал 2"
+  },
+  "in2-hyst": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Гистерезис канал 2",
+    "description": "Гистерезис переключения дискретного состояния, канал 2"
+  },
+  "in2o": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "При размыкании входа 2",
+    "description": "Действие при размыкании входа 2"
+  },
+  "in1o": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "При размыкании входа 1",
+    "description": "Действие при размыкании входа 1"
+  },
+  "in2c": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "При замыкании входа 2",
+    "description": "Действие при замыкании входа 2"
+  },
+  "in1c": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "При замыкании входа 1",
+    "description": "Действие при замыкании входа 1"
+  },
+  "in2t": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Время сработки входа 2",
+    "description": "Время сработки входа 2"
+  },
+  "in1t": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Время сработки входа 1",
+    "description": "Время сработки входа 1"
+  },
+  "in2-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инверсия 2 входа",
+    "description": "Инверсия 2 входа"
+  },
+  "in1-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инверсия 1 входа",
+    "description": "Инверсия 1 входа"
+  },
+  "reg-dmx-a1": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "reg-dmx-a1",
+    "description": "Включение/выключение диммирования канала 1"
+  },
+  "reg-dmx-a2": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "reg-dmx-a2",
+    "description": "Включение/выключение диммирования канала 2"
+  },
+  "capt-ir-raw": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "capt-ir-raw",
+    "description": "Захват ИК команды от пульта"
+  },
+  "ledstat-off": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "ledstat-off",
+    "description": "Цвет подсветки кнопки при выключенном состоянии"
+  },
+  "ledstat-on": {
+    "type": "select",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "ledstat-on",
+    "description": "Цвет подсветки кнопки при включенном состоянии"
+  },
+  "bt-dbl": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Режим одиночного выключателя",
+    "description": "Режим одиночного выключателя"
+  },
+  "coff-term": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "coff-term",
+    "description": "Коэффициент поправки температурного датчика"
+  },
+  "max-lg-a2": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Ограничение максимальной яркости канала 2",
+    "description": "max-lg-a2"
+  },
+  "max-lg-a1": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Ограничение максимальной яркости канала 1",
+    "description": "max-lg-a1"
+  },
+  "rele-w-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "rele-w-inv",
+    "description": "Инвертирование реле клапана"
+  },
+  "inrt-rele": {
+    "type": "number",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Время работы клапана",
+    "description": "inrt-rele"
+  },
+  "rele-inv": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Инверсия реле",
+    "description": "Инверсия реле"
+  },
+  "en-mic": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Наличие микрофона",
+    "description": "Наличие микрофона"
+  },
+  "mic-en": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Наличие микрофона",
+    "description": "Наличие микрофона"
+  },
+  "rele-t": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Реле термостата",
+    "description": "Реле термостата"
+  },
+  "sex-en": {
+    "type": "binary_sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Внешний датчик температуры",
+    "description": "Наличие внешнего датчика температуры"
+  },
+  "ble-name": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Имя устройства в блютус окружении",
+    "description": "ble-name"
+  },
+  "treg-err": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Код ошибок терморегулятора",
+    "description": "Код ошибок терморегулятора"
+  },
+  "stat": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "состояние устройства",
+    "description": "состояние устройства"
+  },
+  "ble-type": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Описание дочернего устройства",
+    "description": "Описание дочернего устройства"
+  },
+  "z-join": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Включение зигби сопряжения",
+    "description": "Включение зигби сопряжения"
   }
 }
