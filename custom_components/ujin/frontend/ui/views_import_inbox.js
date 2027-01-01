@@ -1,10 +1,8 @@
 // ui/views_import_inbox.js
-//
-// Импорт инбокса устройств: список файлов, предпросмотр, перенос сигналов.
-// Вынесено из views_import.js (шаг 1 рефакторинга, поведение не меняется).
-
 import { esc, renderSelect } from "./helpers.js";
-import { parseInboxFile, normalizeKey, uniqueTemplateKey } from "./import_parser.js";
+import {
+  parseInboxFile, normalizeKey, uniqueTemplateKey, isRawPacket, packetToInbox
+} from "./import_parser.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
 
 const SECTIONS = [
@@ -84,6 +82,7 @@ export const importInboxViews = {
         <div class="hint" style="margin-bottom:8px;">
           Файлы из <code>config/ujin_inbox/</code>. «Импортировать» — разобрать и показать предпросмотр.
           Сохранение и восстановление базы устройств — на вкладке «Резервные копии».
+          При загрузке поддерживаются файлы инбокса и сырые пакеты (UDP JSON) — пакет будет преобразован.
         </div>
         <div id="inbox-list" class="list-scroll">
           <div class="hint">Загрузка списка...</div>
@@ -112,7 +111,6 @@ export const importInboxViews = {
     if (!p || !this.manifest) return "__new__";
     const devKey = p.modelKey;
     if (devKey && this.manifest[devKey]) return devKey;
-
     if (p.model) {
       const norm = normalizeKey(p.model);
       for (const key of Object.keys(this.manifest)) {
@@ -122,12 +120,10 @@ export const importInboxViews = {
         if (normalizeKey(dev.model || "") === norm) return key;
       }
     }
-
     if (p.m && this.manifest._modules && this.manifest._modules[p.m]) {
       const modModel = this.manifest._modules[p.m];
       if (modModel && this.manifest[modModel]) return modModel;
     }
-
     return "__new__";
   },
 
@@ -142,13 +138,8 @@ export const importInboxViews = {
     this.renderContent();
   },
 
-  _importSetNewDevName(value) {
-    this._importNewDevName = value;
-  },
-
-  _importSetNewModel(value) {
-    this._importNewModel = value;
-  },
+  _importSetNewDevName(value) { this._importNewDevName = value; },
+  _importSetNewModel(value) { this._importNewModel = value; },
 
   _newDeviceDraft(p) {
     const defModel = p.model
@@ -197,16 +188,51 @@ export const importInboxViews = {
       reader.onload = async () => {
         try {
           const text = String(reader.result || "");
-          let content;
-          try { content = JSON.parse(text); } catch { content = text; }
-          await this._hass.callApi("POST", "ujin/inbox", {
-            name: file.name,
-            content: content,
-          });
+          let parsed;
+          try { parsed = JSON.parse(text); } catch { parsed = null; }
+
+          let content = parsed !== null ? parsed : text;
+          let outName = file.name;
+          let note = "";
+
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            // Уже инбокс? (есть serial и data)
+            const looksInbox = Object.prototype.hasOwnProperty.call(parsed, "data") &&
+              (Object.prototype.hasOwnProperty.call(parsed, "serial") ||
+               Object.prototype.hasOwnProperty.call(parsed, "model") ||
+               Object.prototype.hasOwnProperty.call(parsed, "m"));
+            if (looksInbox) {
+              content = parsed;
+            } else if (isRawPacket(parsed)) {
+              const conv = packetToInbox(parsed);
+              if (conv && conv.meta && conv.data) {
+                const now = new Date().toISOString();
+                content = {
+                  ...conv.meta,
+                  data: conv.data,
+                  first_seen: now,
+                  last_seen: now,
+                  imported: false,
+                };
+                if (conv.meta.serial) {
+                  const base = String(conv.meta.serial);
+                  outName = `${base}.json`;
+                }
+                note = `Сырой пакет преобразован в инбокс${conv.meta.serial ? ` (${outName})` : ""}.`;
+              } else {
+                note = "Похоже на сырой пакет, но не удалось преобразовать — файл сохранён как есть.";
+              }
+            } else {
+              note = "Файл не похож ни на инбокс, ни на сырой пакет — сохранён как есть; импорт может не сработать.";
+            }
+          } else if (typeof content === "string") {
+            note = "Файл не JSON — сохранён как текст; импорт может не сработать.";
+          }
+
+          await this._hass.callApi("POST", "ujin/inbox", { name: outName, content });
           await this._bindImportInboxPage();
-        } catch (e) {
-          alert("Ошибка загрузки: " + (e.message || e));
-        }
+          if (note) alert(note);
+        } catch (e) { alert("Ошибка загрузки: " + (e.message || e)); }
       };
       reader.readAsText(file);
     };
@@ -220,14 +246,8 @@ export const importInboxViews = {
     const known = (p.actions || []).filter(a => a.kind === "known");
     const unknown = (p.unknownKeys || []).filter(u => !u._moved);
     const moduleExists = p.m ? !!(this.manifest?._modules && this.manifest._modules[p.m]) : true;
-
     return {
-      targetDev,
-      deviceExists,
-      newTemplates,
-      known,
-      unknown,
-      moduleExists,
+      targetDev, deviceExists, newTemplates, known, unknown, moduleExists,
       needCreateDevice: targetDev === "__new__",
       needCreateTemplates: newTemplates.length > 0,
       needModule: !!(p.m && !moduleExists),
@@ -236,27 +256,20 @@ export const importInboxViews = {
   },
 
   _importSetActionVersion(idx, value) {
-    if (!this._importParsed || !this._importParsed.actions) return;
-    const a = this._importParsed.actions[idx];
-    if (!a) return;
-    a._version = value;
+    const a = this._importParsed?.actions?.[idx];
+    if (a) a._version = value;
   },
-
   _importSetActionDescription(idx, value) {
-    if (!this._importParsed || !this._importParsed.actions) return;
-    const a = this._importParsed.actions[idx];
-    if (!a) return;
-    a._description = value;
+    const a = this._importParsed?.actions?.[idx];
+    if (a) a._description = value;
   },
-
   _importSetKnownBase(idx, field, value) {
-    const a = this._importParsed && this._importParsed.actions ? this._importParsed.actions[idx] : null;
-    if (!a) return;
-    a[`_base_${field}`] = value;
+    const a = this._importParsed?.actions?.[idx];
+    if (a) a[`_base_${field}`] = value;
   },
 
   async _importAddKnownToBase(idx) {
-    const a = this._importParsed && this._importParsed.actions ? this._importParsed.actions[idx] : null;
+    const a = this._importParsed?.actions?.[idx];
     if (!a || !a.signal || SIGNAL_HINTS[a.signal]) return;
     const entry = {
       type: a._base_type || "sensor",
@@ -274,8 +287,7 @@ export const importInboxViews = {
   },
 
   _importSetUnknownDraft(idx, field, value) {
-    if (!this._importParsed || !this._importParsed.unknownKeys) return;
-    const u = this._importParsed.unknownKeys[idx];
+    const u = this._importParsed?.unknownKeys?.[idx];
     if (!u) return;
     if (field === "section") u._pendingSection = value;
     else if (field === "version") u._pendingVersion = value;
@@ -283,17 +295,14 @@ export const importInboxViews = {
     else if (field === "type") u._pendingType = value;
     else if (field === "disabled") u._pendingDisabled = !!value;
   },
-
   _importSetUnknownBase(idx, field, value) {
-    if (!this._importParsed || !this._importParsed.unknownKeys) return;
-    const u = this._importParsed.unknownKeys[idx];
+    const u = this._importParsed?.unknownKeys?.[idx];
     if (!u) return;
     u[`_base_${field}`] = value;
   },
 
   async _importAddUnknownToBase(idx) {
-    if (!this._importParsed || !this._importParsed.unknownKeys) return;
-    const u = this._importParsed.unknownKeys[idx];
+    const u = this._importParsed?.unknownKeys?.[idx];
     if (!u || !u.signal || SIGNAL_HINTS[u.signal]) return;
     const entry = {
       type: u._base_type || u._pendingType || u._type || "sensor",
@@ -303,6 +312,7 @@ export const importInboxViews = {
       category: u._base_category || "main",
       name: u._base_name || u.signal,
       description: u._base_description || u._pendingDescription || "",
+      cloud: !!u.cloud,
     };
     SIGNAL_HINTS[u.signal] = entry;
     await this._importSaveSignalHints({ [u.signal]: entry });
@@ -318,8 +328,7 @@ export const importInboxViews = {
         model: modelName,
         base: {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-          lights: [], valves: [], climate: [], buttons: [], selects: [],
-          covers: []
+          lights: [], valves: [], climate: [], buttons: [], selects: [], covers: []
         },
         versions: {}
       };
@@ -330,8 +339,7 @@ export const importInboxViews = {
       if (!dev.base) {
         dev.base = {
           switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-          lights: [], valves: [], climate: [], buttons: [], selects: [],
-          covers: []
+          lights: [], valves: [], climate: [], buttons: [], selects: [], covers: []
         };
       }
       if (!dev.versions) dev.versions = {};
@@ -345,8 +353,7 @@ export const importInboxViews = {
     if (!dev.versions[ver]) {
       dev.versions[ver] = {
         switches: [], binary_sensors: [], sensors: [], meters: [], numbers: [],
-        lights: [], valves: [], climate: [], buttons: [], selects: [],
-        covers: []
+        lights: [], valves: [], climate: [], buttons: [], selects: [], covers: []
       };
     }
     return dev.versions[ver];
@@ -356,7 +363,6 @@ export const importInboxViews = {
     if (!this._importParsed || !this._importParsed.unknownKeys || !this.manifest) return;
     const u = this._importParsed.unknownKeys[idx];
     if (!u) return;
-
     const p = this._importParsed;
     const hint = SIGNAL_HINTS[u.signal] || {};
     const section = u._pendingSection || u._section || SECTION_BY_TYPE[hint.type] || "sensors";
@@ -390,6 +396,7 @@ export const importInboxViews = {
         if (hint.unit) tpl.unit = hint.unit;
         if (hint.state_class) tpl.state_class = hint.state_class;
         if (hint.category) tpl.category = hint.category;
+        if (u.cloud || hint.cloud) tpl.cloud = true;
         if (disabled) tpl.disabled = true;
         this.manifest._templates[tplKey] = tpl;
       }
@@ -400,19 +407,11 @@ export const importInboxViews = {
     const alreadyHas = (container[section] || []).some(ref =>
       (typeof ref === "string" && this.manifest._templates[ref] && this.manifest._templates[ref].signal === u.signal) ||
       (ref && ref.signal === u.signal));
+    if (tplKey && !alreadyHas && !container[section].includes(tplKey)) container[section].push(tplKey);
 
-    if (tplKey && !alreadyHas && !container[section].includes(tplKey)) {
-      container[section].push(tplKey);
-    }
-
-    u._section = section;
-    u._version = version;
-    u._description = description;
-    u._type = type;
-    u._moved = true;
-    u._movedSection = section;
-    u._movedVersion = version;
-    u._movedDevKey = finalDevKey;
+    u._section = section; u._version = version; u._description = description;
+    u._type = type; u._moved = true;
+    u._movedSection = section; u._movedVersion = version; u._movedDevKey = finalDevKey;
 
     let hintsAdded = null;
     if (!SIGNAL_HINTS[u.signal]) {
@@ -424,6 +423,7 @@ export const importInboxViews = {
         category: hint.category || "main",
         name: hint.name || u.signal,
         description: description || "Добавлено из инбокса.",
+        cloud: !!u.cloud,
       };
       hintsAdded = { [u.signal]: SIGNAL_HINTS[u.signal] };
     }
@@ -437,7 +437,6 @@ export const importInboxViews = {
       console.warn("Не удалось сохранить базу устройств после переноса:", e);
       this._setStatus("✕", "err");
     }
-
     this.renderContent();
   },
 
@@ -445,13 +444,8 @@ export const importInboxViews = {
     if (!this._importParsed || !this._importParsed.unknownKeys || !this.manifest) return;
     const p = this._importParsed;
     const idxList = [];
-    for (let i = 0; i < (p.unknownKeys || []).length; i++) {
-      if (!p.unknownKeys[i]._moved) idxList.push(i);
-    }
-    if (idxList.length === 0) {
-      alert("Нет необработанных неописанных сигналов.");
-      return;
-    }
+    for (let i = 0; i < (p.unknownKeys || []).length; i++) if (!p.unknownKeys[i]._moved) idxList.push(i);
+    if (idxList.length === 0) { alert("Нет необработанных неописанных сигналов."); return; }
     if (!confirm(`Перенести все неописанные сигналы (${idxList.length}) в устройство?`)) return;
 
     const targetDev = this._importTargetDevice || "__new__";
@@ -490,6 +484,7 @@ export const importInboxViews = {
           if (hint.unit) tpl.unit = hint.unit;
           if (hint.state_class) tpl.state_class = hint.state_class;
           if (hint.category) tpl.category = hint.category;
+          if (u.cloud || hint.cloud) tpl.cloud = true;
           if (disabled) tpl.disabled = true;
           this.manifest._templates[tplKey] = tpl;
         }
@@ -500,18 +495,11 @@ export const importInboxViews = {
       const alreadyHas = (container[section] || []).some(ref =>
         (typeof ref === "string" && this.manifest._templates[ref] && this.manifest._templates[ref].signal === u.signal) ||
         (ref && ref.signal === u.signal));
-      if (tplKey && !alreadyHas && !container[section].includes(tplKey)) {
-        container[section].push(tplKey);
-      }
+      if (tplKey && !alreadyHas && !container[section].includes(tplKey)) container[section].push(tplKey);
 
-      u._section = section;
-      u._version = version;
-      u._description = description;
-      u._type = type;
-      u._moved = true;
-      u._movedSection = section;
-      u._movedVersion = version;
-      u._movedDevKey = finalDevKey;
+      u._section = section; u._version = version; u._description = description;
+      u._type = type; u._moved = true;
+      u._movedSection = section; u._movedVersion = version; u._movedDevKey = finalDevKey;
       movedCount += 1;
 
       if (!SIGNAL_HINTS[u.signal]) {
@@ -523,6 +511,7 @@ export const importInboxViews = {
           category: hint.category || "main",
           name: hint.name || u.signal,
           description: description || "Добавлено из инбокса.",
+          cloud: !!u.cloud,
         };
       }
     }
@@ -541,8 +530,7 @@ export const importInboxViews = {
   },
 
   _importOpenMovedDevice(idx) {
-    const p = this._importParsed;
-    const u = p && p.unknownKeys ? p.unknownKeys[idx] : null;
+    const u = this._importParsed?.unknownKeys?.[idx];
     if (!u || !u._movedDevKey) return;
     this.currentTab = "devices";
     this.currentView = null;
@@ -552,7 +540,6 @@ export const importInboxViews = {
   renderImportPreviewPage() {
     const p = this._importParsed;
     if (!p) return this.renderImportInboxPage();
-
     const st = this._importStatus(p);
     const targetDev = st.targetDev;
 
@@ -575,9 +562,7 @@ export const importInboxViews = {
       return `
         <div class="row" style="align-items:center;">
           <label>Цель импорта:</label>
-          <span style="flex:1; min-width:0;">
-            <b>${esc(targetDev)}</b> — ${esc(dev.device_name || "")}
-          </span>
+          <span style="flex:1; min-width:0;"><b>${esc(targetDev)}</b> — ${esc(dev.device_name || "")}</span>
           <button class="small" onclick="this.getRootNode().host._importToggleTargetChange()">
             ${this._importTargetChangeOpen ? "скрыть" : "изменить"}
           </button>
@@ -619,19 +604,14 @@ export const importInboxViews = {
         label = this.manifest?._templates?.[a.tplKey] ? "шаблон уже есть" : "создать шаблон";
       }
       const defaultSection = a._section || SECTION_BY_TYPE[(a.spec && a.spec.type) || ""] || "sensors";
-      const verSel = renderSelect(
-        versions,
-        a._version || p.ver || "base",
-        `this.getRootNode().host._importSetActionVersion(${idx}, this.value)`
-      );
-
+      const verSel = renderSelect(versions, a._version || p.ver || "base",
+        `this.getRootNode().host._importSetActionVersion(${idx}, this.value)`);
       const descInput = a.kind === "create_template" ? `
         <input type="text" value="${esc(a._description || (a.spec && a.spec.description) || "")}"
           placeholder="описание для базы ключей"
           onchange="this.getRootNode().host._importSetActionDescription(${idx}, this.value)"
           style="flex:1; min-width:180px;">
       ` : "";
-
       const needBase = a.kind === "known" && !SIGNAL_HINTS[a.signal];
       const baseFill = needBase ? `
         <div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; padding:6px; background:#fff8e1; border-radius:6px;">
@@ -643,12 +623,13 @@ export const importInboxViews = {
             onchange="this.getRootNode().host._importSetKnownBase(${idx},'description',this.value)" style="flex:1; min-width:160px;">
           <button class="small primary" onclick="this.getRootNode().host._importAddKnownToBase(${idx})">в базу ключей</button>
         </div>` : "";
-
+      const cloudBadge = a.cloud ? `<span class="badge usage" title="доступно из облака">cloud</span>` : "";
       return `
         <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
           <span class="kv-key">${esc(a.signal)}</span>
           <span class="kv-val">${esc(JSON.stringify(a.value))}</span>
           <span class="badge">${label}</span>
+          ${cloudBadge}
           <span class="hint">→ секция: ${esc(defaultSection)}</span>
           <span class="hint">версия:</span>${verSel}
           ${descInput}
@@ -670,33 +651,16 @@ export const importInboxViews = {
         ? !!u._pendingDisabled
         : !!(u._disabled || hint.disabled || false);
 
-      const typeSel = renderSelect(
-        TYPES_LIST,
-        pendingType,
-        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'type', this.value)`
-      );
-      const secSel = renderSelect(
-        SECTIONS,
-        pendingSection,
-        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'section', this.value)`
-      );
-      const verSel = renderSelect(
-        versions,
-        pendingVersion,
-        `this.getRootNode().host._importSetUnknownDraft(${idx}, 'version', this.value)`
-      );
+      const typeSel = renderSelect(TYPES_LIST, pendingType, `this.getRootNode().host._importSetUnknownDraft(${idx}, 'type', this.value)`);
+      const secSel = renderSelect(SECTIONS, pendingSection, `this.getRootNode().host._importSetUnknownDraft(${idx}, 'section', this.value)`);
+      const verSel = renderSelect(versions, pendingVersion, `this.getRootNode().host._importSetUnknownDraft(${idx}, 'version', this.value)`);
       const descInput = `
-        <input type="text" value="${esc(pendingDescription)}"
-          placeholder="описание для базы ключей"
+        <input type="text" value="${esc(pendingDescription)}" placeholder="описание для базы ключей"
           onchange="this.getRootNode().host._importSetUnknownDraft(${idx}, 'description', this.value)"
           style="flex:1; min-width:180px;">
       `;
-
-      const statusText = moved
-        ? `добавлено → ${u._movedDevKey || "?"} / ${curSection} / ${curVersion}`
-        : "не обработан";
+      const statusText = moved ? `добавлено → ${u._movedDevKey || "?"} / ${curSection} / ${curVersion}` : "не обработан";
       const statusClass = moved ? "badge usage" : "badge unclear";
-
       const needBase = !SIGNAL_HINTS[u.signal];
       const baseFill = needBase ? `
         <span class="badge unclear">нет в базе ключей</span>
@@ -704,7 +668,6 @@ export const importInboxViews = {
           onchange="this.getRootNode().host._importSetUnknownBase(${idx}, 'name', this.value)" style="width:140px;">
         <button class="small primary" onclick="this.getRootNode().host._importAddUnknownToBase(${idx})">в базу ключей</button>
       ` : "";
-
       const disabledCb = `
         <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#5c6b7a;">
           <input type="checkbox" ${pendingDisabled ? "checked" : ""}
@@ -712,12 +675,13 @@ export const importInboxViews = {
           не создавать сущность
         </label>
       `;
-
+      const cloudBadge = u.cloud ? `<span class="badge usage" title="доступно из облака">cloud</span>` : "";
       return `
         <div class="kv-row" style="flex-wrap:wrap; gap:6px;">
           <span class="kv-key">${esc(u.signal)}</span>
           <span class="kv-val">${esc(JSON.stringify(u.value))}</span>
           <span class="${statusClass}">${esc(statusText)}</span>
+          ${cloudBadge}
           <span class="hint">тип:</span>${typeSel}
           <span class="hint">секция:</span>${secSel}
           <span class="hint">версия:</span>${verSel}
@@ -731,15 +695,10 @@ export const importInboxViews = {
     }).join("") || `<div class="hint">нет</div>`;
 
     let btnText = "Применить";
-    if (st.needCreateDevice && !st.needCreateTemplates && !st.unknown.length && !st.needModule) {
-      btnText = "Создать устройство";
-    } else if (!st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) {
-      btnText = "Дополнить устройство";
-    } else if (st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) {
-      btnText = "Создать и дополнить";
-    } else if (!st.hasChanges) {
-      btnText = "Изменений нет";
-    }
+    if (st.needCreateDevice && !st.needCreateTemplates && !st.unknown.length && !st.needModule) btnText = "Создать устройство";
+    else if (!st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) btnText = "Дополнить устройство";
+    else if (st.needCreateDevice && (st.needCreateTemplates || st.unknown.length || st.needModule)) btnText = "Создать и дополнить";
+    else if (!st.hasChanges) btnText = "Изменений нет";
 
     const deviceStatus = st.deviceExists ? "уже есть в базе (дополнить)" : "новое (создать)";
     const movableCount = (p.unknownKeys || []).filter(u => !u._moved).length;
@@ -758,6 +717,7 @@ export const importInboxViews = {
           <div class="row"><label>model</label><span>${esc(p.model || "—")}</span></div>
           <div class="row"><label>ключ из файла</label><span>${esc(p.modelKey || "—")}</span></div>
           <div class="row"><label>состояние</label><span>${deviceStatus}</span></div>
+          ${p.source ? `<div class="row"><label>источник</label><span>${esc(p.source)}</span></div>` : ""}
           ${targetSummary}
           ${targetSelectBlock}
           ${newDevForm}
@@ -798,8 +758,7 @@ export const importInboxViews = {
     for (const a of p.actions || []) {
       if (a.kind !== "create_template") continue;
       const signal = a.signal;
-      if (!signal) continue;
-      if (SIGNAL_HINTS[signal]) continue;
+      if (!signal || SIGNAL_HINTS[signal]) continue;
       const spec = a.spec || {};
       const entry = {
         type: spec.type || "sensor",
@@ -809,6 +768,7 @@ export const importInboxViews = {
         category: spec.category || "main",
         name: spec.name || signal,
         description: a._description || spec.description || "",
+        cloud: !!a.cloud,
       };
       SIGNAL_HINTS[signal] = entry;
       added[signal] = entry;
@@ -817,11 +777,8 @@ export const importInboxViews = {
   },
 
   async _importSaveSignalHints(added) {
-    try {
-      await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS);
-    } catch (e) {
-      console.warn("Не удалось сохранить базу сигналов:", e);
-    }
+    try { await this._hass.callApi("POST", "ujin/signal_hints", SIGNAL_HINTS); }
+    catch (e) { console.warn("Не удалось сохранить базу сигналов:", e); }
   },
 
   async _importApply() {
@@ -846,6 +803,7 @@ export const importInboxViews = {
         if (a.spec.state_class) tpl.state_class = a.spec.state_class;
         if (a.spec.category) tpl.category = a.spec.category;
         if (a.role) tpl.role = a.role;
+        if (a.cloud) tpl.cloud = true;
         this.manifest._templates[a.tplKey] = tpl;
       }
     }
@@ -871,9 +829,7 @@ export const importInboxViews = {
           if (typeof ref === "string") {
             const tpl = this.manifest._templates[ref];
             if (tpl && tpl.signal) set.add(tpl.signal);
-          } else if (ref && ref.signal) {
-            set.add(ref.signal);
-          }
+          } else if (ref && ref.signal) set.add(ref.signal);
         }
       }
       existingSignalsByContainer.set(container, set);
@@ -891,6 +847,7 @@ export const importInboxViews = {
       if (existingSignals.has(a.signal)) continue;
 
       if (a.role && !tpl.role) tpl.role = a.role;
+      if (a.cloud && !tpl.cloud) tpl.cloud = true;
 
       const sec = a._section || SECTION_BY_TYPE[tpl.type] || "sensors";
       if (!container[sec]) container[sec] = [];
@@ -901,7 +858,6 @@ export const importInboxViews = {
     }
 
     const addedByActions = this._collectNewHintsFromActions(p);
-
     this._importMarkImported(p.fileName);
 
     this.markDirty();
@@ -923,10 +879,7 @@ export const importInboxViews = {
         const content = res && res.content;
         if (!content || typeof content !== "object") return;
         content.imported = true;
-        return this._hass.callApi("POST", "ujin/inbox", {
-          name: fileName,
-          content: content,
-        });
+        return this._hass.callApi("POST", "ujin/inbox", { name: fileName, content });
       })
       .catch(e => console.warn("Не удалось пометить imported:", e));
   },

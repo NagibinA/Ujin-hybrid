@@ -1,8 +1,8 @@
 // ui/import_parser.js
 
 const SERVICE_KEYS = new Set([
-  "ver", "ip", "udpp", "n", "token",  "hp", "csc", "pan_id",
-  "ble-mac",  "ble-scan", "hub-mode", "crash-rp", "dl_upd",
+  "ver", "ip", "udpp", "n", "token", "hp", "csc", "pan_id",
+  "ble-mac", "ble-scan", "hub-mode", "crash-rp", "dl_upd",
   "upd_progress", "alw-rjn", "scen", "tcp-srv", "ext_mod",
   "msensor-sn", "device-name", "_model", "cs", "controller", "m", "serial"
 ]);
@@ -100,7 +100,6 @@ export function uniqueTemplateKey(manifest, baseKey, signal) {
   const templates = (manifest && manifest._templates) || {};
   const base = String(baseKey || "").trim().toUpperCase();
   if (!base) return null;
-
   let candidate = base;
   let n = 2;
   while (templates[candidate] && templates[candidate].signal !== signal) {
@@ -140,6 +139,9 @@ export function parseInboxFile(fileName, content, manifest) {
   const m = doc.m != null ? String(doc.m) : null;
   const controller = doc.controller != null ? String(doc.controller) : null;
   const controllerModel = cleanString(doc.controller_model || "");
+  const source = cleanString(doc.source || "");
+  const cloudSignalsRaw = Array.isArray(doc.cloud_signals) ? doc.cloud_signals : [];
+  const cloudSignals = new Set(cloudSignalsRaw.map(s => cleanString(String(s))));
 
   const rawModel = cleanString(
     data["device-name"] || doc.model || doc["device-name"] || data["_model"] || ""
@@ -157,17 +159,17 @@ export function parseInboxFile(fileName, content, manifest) {
     const signal = cleanString(rawKey);
     if (isServiceSignal(signal)) continue;
     const value = cleanObject(rawVal);
+    const isCloud = cloudSignals.has(signal) || source === "cloud";
 
     if (knownSignals.has(signal)) {
       const tplKey = knownSignals.get(signal);
       const tpl = templates[tplKey] || {};
       actions.push({
         kind: "known",
-        signal,
-        value,
-        tplKey,
+        signal, value, tplKey,
         inBase: !!SIGNAL_HINTS[signal],
         role: KEY_SIGNALS.has(signal) ? "key" : undefined,
+        cloud: isCloud,
         _section: SECTION_BY_TYPE[tpl.type] || "sensors",
         _version: "base",
       });
@@ -180,19 +182,18 @@ export function parseInboxFile(fileName, content, manifest) {
       const tplKey = uniqueTemplateKey(manifest, baseKey, signal);
       actions.push({
         kind: "create_template",
-        signal,
-        value,
-        tplKey,
+        signal, value, tplKey,
         spec: hint,
         role: KEY_SIGNALS.has(signal) ? "key" : undefined,
+        cloud: isCloud,
         _section: SECTION_BY_TYPE[hint.type] || "sensors",
         _version: "base",
       });
     } else {
       unknownKeys.push({
-        signal,
-        value,
+        signal, value,
         role: KEY_SIGNALS.has(signal) ? "key" : undefined,
+        cloud: isCloud,
         _section: "sensors",
         _version: "base",
       });
@@ -201,16 +202,74 @@ export function parseInboxFile(fileName, content, manifest) {
 
   return {
     fileName,
-    serial,
-    m,
-    controller,
-    controllerModel,
+    serial, m, controller, controllerModel,
+    source,
+    cloudSignals: Array.from(cloudSignals),
     model: rawModel,
     modelKey: model || (serial ? `ujin_${serial}` : "ujin_device"),
     ver,
     isChild: !!m,
-    actions,
-    unknownKeys,
+    actions, unknownKeys,
     raw: doc,
   };
+}
+
+// =========================================================================
+// Сырой пакет (UDP JSON) → формат инбокса
+// =========================================================================
+
+export function isRawPacket(doc) {
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return false;
+  if (Object.prototype.hasOwnProperty.call(doc, "header") ||
+      Object.prototype.hasOwnProperty.call(doc, "body")) return true;
+  // плоский пакет: есть id + data и нет serial
+  if (Object.prototype.hasOwnProperty.call(doc, "id") &&
+      Object.prototype.hasOwnProperty.call(doc, "data") &&
+      !Object.prototype.hasOwnProperty.call(doc, "serial")) return true;
+  return false;
+}
+
+export function packetToInbox(doc) {
+  if (!doc || typeof doc !== "object") return null;
+
+  const envelope = (doc.header && typeof doc.header === "object") ? doc.header : doc;
+  const body = (envelope.body && typeof envelope.body === "object") ? envelope.body : envelope;
+  const rawData = (doc.data !== undefined) ? doc.data
+    : (envelope.data !== undefined) ? envelope.data
+    : (body.data !== undefined) ? body.data : null;
+
+  const serialRaw = body.id ?? envelope.id ?? doc.id;
+  if (serialRaw === undefined || serialRaw === null) return null;
+  const serial = String(serialRaw);
+
+  const modelRaw = body.devName || body.model || doc.devName || doc.model || "";
+
+  let data = {};
+  if (Array.isArray(rawData)) {
+    // пакет с массивом sensor_updates: собираем словарь
+    for (const item of rawData) {
+      if (!item || typeof item !== "object") continue;
+      for (const [k, v] of Object.entries(item)) {
+        if (k === "sn") continue;
+        data[k] = v;
+      }
+    }
+  } else if (rawData && typeof rawData === "object") {
+    for (const [k, v] of Object.entries(rawData)) {
+      if (k === "token" || k === "n" || k === "uniq_id") continue;
+      data[k] = v;
+    }
+  }
+
+  if (!Object.keys(data).length) return null;
+
+  const meta = {
+    serial,
+    source: "packet",
+  };
+  if (modelRaw) meta.model = cleanString(String(modelRaw));
+  const token = body.token || envelope.token || doc.token;
+  if (token) meta.token = String(token);
+
+  return { meta, data };
 }

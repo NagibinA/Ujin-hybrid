@@ -58,7 +58,7 @@ export function renderDeviceCard(host, key, dev) {
 
               ${isChild ? `
                 <div class="hint" style="margin-top:10px;">
-                  Дочерний модуль (ZigBee) — версии не используются, только base.
+                  Дочерний модуль (bluetooth, ZigBee) — версии не используются, только base.
                 </div>
               ` : `
                 <div style="margin-top:16px;">

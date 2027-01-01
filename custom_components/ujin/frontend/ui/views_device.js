@@ -111,12 +111,16 @@ export const deviceViews = {
     const dev = this.manifest[devKey];
     const name = dev.device_name || devKey;
 
+    const isChild = typeof this._isChildDevice === "function" ? this._isChildDevice(devKey, dev) : false;
+
     const modules = Object.keys(this.manifest._modules || {})
       .filter(id => this.manifest._modules[id] === devKey);
 
     const modulesChips = modules.length
       ? modules.map(id => `<span class="chip">ID ${id}</span>`).join("")
       : `<span class="hint">нет привязанных модулей</span>`;
+
+    const showModulesRow = isChild || modules.length > 0;
 
     const previewHtml = renderDevicePreview(this, devKey, dev);
 
@@ -171,9 +175,11 @@ export const deviceViews = {
               <div class="row"><label>model:</label>
                 <input type="text" value="${esc(dev.model || "")}" onchange="this.getRootNode().host.updateField('${esc(devKey)}', 'model', this.value)">
               </div>
-              <div class="row"><label>Модули:</label>
-                <div class="modules-chips">${modulesChips}</div>
-              </div>
+              ${showModulesRow ? `
+                <div class="row"><label>Модули:</label>
+                  <div class="modules-chips">${modulesChips}</div>
+                </div>
+              ` : ""}
             </div>
           </div>
         </div>
