@@ -121,7 +121,6 @@ class UjinDevice:
 
 
 def _extract_modules(raw: dict[str, Any]) -> list[dict[str, int]]:
-    """Извлекает ВСЕ модули из ext_mod (raw["header"]["data"]["ext_mod"])."""
     if not isinstance(raw, dict):
         return []
     header = raw.get("header")
@@ -172,6 +171,8 @@ class UjinHub:
         self._last_dispatch: dict[int, float] = {}
         self._pending_dispatch: set[int] = set()
         self._pending_timers: dict[int, Any] = {}
+        self._inbox_queue: asyncio.Queue | None = None
+        self._inbox_worker_task: asyncio.Task | None = None
 
     async def async_start(self) -> None:
         loop = asyncio.get_running_loop()
@@ -195,6 +196,8 @@ class UjinHub:
             self.transport = None
 
         await self._async_restore()
+        self._inbox_queue = asyncio.Queue()
+        self._inbox_worker_task = None
         self._unsubs.append(
             async_track_time_interval(
                 self.hass, self._async_check_availability,
@@ -222,6 +225,15 @@ class UjinHub:
         for cancel in self._pending_timers.values():
             cancel()
         self._pending_timers.clear()
+        if self._inbox_worker_task is not None:
+            if not self._inbox_worker_task.done():
+                self._inbox_worker_task.cancel()
+            try:
+                await self._inbox_worker_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._inbox_worker_task = None
+        self._inbox_queue = None
         try:
             await self._async_flush_persistence()
         except Exception as err:
@@ -288,7 +300,6 @@ class UjinHub:
     async def async_send_virtual_changes(
         self, serial: int, changes: dict[str, Any]
     ) -> None:
-        """Экспериментально: команда дочернему ZigBee-модулю через контроллера."""
         if self.transport is None:
             raise HomeAssistantError("UJIN local transport is not available")
 
@@ -505,17 +516,12 @@ class UjinHub:
         modules = _extract_modules(packet.raw)
         if not modules:
             return
-
         for m in modules:
             mod_id = m.get("id")
             mod_m = m.get("m")
             try:
                 self._refresh_one_module(device, mod_id, mod_m)
             except Exception as err:  # noqa: BLE001
-                # Изоляция per-module: ошибка одного модуля не должна прерывать
-                # обработку остальных и не должна стирать старое значение
-                # device.module_models[mod_id] — иначе телеметрия мигает
-                # «недоступно» на один неудачный пакет.
                 _LOGGER.warning(
                     "UJIN: refresh_bindings module failed (controller=%s, module=%s, m=%s): %s",
                     device.serial, mod_id, mod_m, err,
@@ -545,10 +551,7 @@ class UjinHub:
         existing = self.devices.get(mod_id)
         if existing is None:
             self.devices[mod_id] = UjinDevice(
-                serial=mod_id,
-                model=model,
-                ip_address="",
-                is_virtual=True,
+                serial=mod_id, model=model, ip_address="", is_virtual=True,
             )
             _LOGGER.info(
                 "UJIN: created virtual sensor sn=%s (m=%s, model=%s) from controller %s",
@@ -614,6 +617,7 @@ class UjinHub:
         path: Path,
         meta: dict[str, Any],
         data: dict[str, Any],
+        overwrite: bool = False,
     ) -> None:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -621,9 +625,13 @@ class UjinHub:
             existing = doc.get("data")
             if not isinstance(existing, dict):
                 existing = {}
-            for k, v in data.items():
-                if k not in existing:
+            if overwrite:
+                for k, v in data.items():
                     existing[k] = v
+            else:
+                for k, v in data.items():
+                    if k not in existing:
+                        existing[k] = v
             for k, v in meta.items():
                 if v is not None and k not in ("first_seen", "last_seen", "imported"):
                     doc[k] = v
@@ -639,6 +647,51 @@ class UjinHub:
         except OSError as err:
             _LOGGER.warning("UJIN: failed to write inbox %s: %s", path.name, err)
 
+    async def _async_inbox_worker(self) -> None:
+        queue = self._inbox_queue
+        if queue is None:
+            return
+        try:
+            while True:
+                item = await queue.get()
+                try:
+                    if len(item) == 4:
+                        path, meta, data, overwrite = item
+                    else:
+                        path, meta, data = item
+                        overwrite = False
+                    await self.hass.async_add_executor_job(
+                        self._inbox_update, path, meta, data, overwrite
+                    )
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("UJIN: async inbox update failed: %s", err)
+                finally:
+                    queue.task_done()
+                if queue.empty():
+                    return
+        except asyncio.CancelledError:
+            return
+
+    def _ensure_inbox_worker(self) -> None:
+        if self._inbox_queue is None:
+            return
+        if self._inbox_worker_task is not None and not self._inbox_worker_task.done():
+            return
+        self._inbox_worker_task = self.hass.async_create_task(self._async_inbox_worker())
+
+    def _enqueue_inbox_update(
+        self,
+        path: Path,
+        meta: dict[str, Any],
+        data: dict[str, Any],
+        overwrite: bool = False,
+    ) -> None:
+        if self._inbox_queue is not None:
+            self._inbox_queue.put_nowait((path, meta, data, overwrite))
+            self._ensure_inbox_worker()
+        else:
+            self._inbox_update(path, meta, data, overwrite)
+
     def _inbox_write_raw(self, serial: int, payload: dict[str, Any]) -> None:
         try:
             path = self._inbox_path(f"raw_{serial}.json")
@@ -651,7 +704,6 @@ class UjinHub:
             _LOGGER.warning("UJIN: failed to write raw inbox: %s", err)
 
     def _find_controller_for(self, serial: int) -> tuple[int | None, int | None, str | None]:
-        """Находит контроллера, код m и модель контроллера для дочернего serial."""
         for ctrl in self.devices.values():
             if serial in ctrl.module_models:
                 return ctrl.serial, ctrl.module_models[serial], ctrl.model
@@ -680,7 +732,26 @@ class UjinHub:
             if ctrl_model:
                 meta["controller_model"] = ctrl_model
 
-        self._inbox_update(self._inbox_path(f"{serial}.json"), meta, data)
+        self._enqueue_inbox_update(self._inbox_path(f"{serial}.json"), meta, data, False)
+
+    async def async_inbox_from_cloud(
+        self,
+        serial: int,
+        meta: dict[str, Any],
+        data: dict[str, Any],
+        cloud_signals: list[str] | None = None,
+    ) -> None:
+        meta2 = dict(meta)
+        meta2["source"] = "cloud"
+        if cloud_signals is not None:
+            meta2["cloud_signals"] = cloud_signals
+        await self.hass.async_add_executor_job(
+            self._inbox_update,
+            self._inbox_path(f"{serial}.json"),
+            meta2,
+            data,
+            True,
+        )
 
     # ---------- Неизвестные модули ----------
 
@@ -708,7 +779,7 @@ class UjinHub:
             "count": entry["count"],
         }
         try:
-            self._inbox_update(self._inbox_path(f"{sn}.json"), meta, {})
+            self._enqueue_inbox_update(self._inbox_path(f"{sn}.json"), meta, {}, False)
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("UJIN: inbox update failed for %s: %s", sn, err)
 

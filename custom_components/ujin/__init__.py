@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -50,7 +51,7 @@ from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.10.7-editor (2027-01-01)"
+INTEGRATION_BUILD = "4.10.8-editor (2027-01-01)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
@@ -68,8 +69,6 @@ _ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 # ---------- HTTP API для манифеста ----------
 
 class UjinManifestView(HomeAssistantView):
-    """GET/POST /api/ujin/manifest — чтение и сохранение манифеста."""
-
     url = "/api/ujin/manifest"
     name = "api:ujin:manifest"
     requires_auth = True
@@ -142,8 +141,6 @@ _MANIFEST_BACKUP_LIMIT = 20
 
 
 class UjinManifestBackupView(HomeAssistantView):
-    """POST /api/ujin/manifest_backup — резервная копия базы устройств в backups/."""
-
     url = "/api/ujin/manifest_backup"
     name = "api:ujin:manifest_backup"
     requires_auth = True
@@ -202,8 +199,6 @@ class UjinManifestBackupView(HomeAssistantView):
 
 
 class UjinManifestBackupsView(HomeAssistantView):
-    """GET/DELETE /api/ujin/manifest_backups — список, чтение и удаление копий."""
-
     url = "/api/ujin/manifest_backups"
     name = "api:ujin:manifest_backups"
     requires_auth = True
@@ -306,12 +301,6 @@ async def _async_register_manifest_backups_view(hass: HomeAssistant) -> None:
 # ---------- HTTP API для переводов ----------
 
 class UjinTranslationsView(HomeAssistantView):
-    """GET/POST /api/ujin/translations — чтение и запись переводов.
-
-    Язык задаётся параметром ?lang=ru|en (по умолчанию ru).
-    ru → translations/ru.json, en → strings.json (эталон).
-    """
-
     url = "/api/ujin/translations"
     name = "api:ujin:translations"
     requires_auth = True
@@ -359,7 +348,6 @@ class UjinTranslationsView(HomeAssistantView):
 
 
 def _deep_update(dst: dict, src: dict) -> None:
-    """Рекурсивно обновляет dst значениями из src."""
     for k, v in src.items():
         if isinstance(v, dict) and isinstance(dst.get(k), dict):
             _deep_update(dst[k], v)
@@ -378,8 +366,6 @@ async def _async_register_translations_view(hass: HomeAssistant) -> None:
 # ---------- HTTP API для базы сигналов ----------
 
 class UjinSignalHintsView(HomeAssistantView):
-    """GET/POST /api/ujin/signal_hints — чтение и запись базы сигналов."""
-
     url = "/api/ujin/signal_hints"
     name = "api:ujin:signal_hints"
     requires_auth = True
@@ -428,8 +414,6 @@ async def _async_register_signal_hints_view(hass: HomeAssistant) -> None:
 # ---------- HTTP API для полей по типам ----------
 
 class UjinTypeFieldsView(HomeAssistantView):
-    """GET/POST /api/ujin/type_fields — чтение и запись карты полей по типам."""
-
     url = "/api/ujin/type_fields"
     name = "api:ujin:type_fields"
     requires_auth = True
@@ -482,8 +466,6 @@ def _photos_dir(hass: HomeAssistant) -> Path:
 
 
 class UjinPhotosView(HomeAssistantView):
-    """GET/POST/DELETE /api/ujin/photos — список, загрузка, удаление фото."""
-
     url = "/api/ujin/photos"
     name = "api:ujin:photos"
     requires_auth = True
@@ -498,10 +480,7 @@ class UjinPhotosView(HomeAssistantView):
             out = []
             for p in sorted(dst_dir.iterdir()):
                 if p.is_file():
-                    out.append({
-                        "name": p.name,
-                        "path": f"/local/ujin/{p.name}",
-                    })
+                    out.append({"name": p.name, "path": f"/local/ujin/{p.name}"})
             return out
 
         try:
@@ -593,7 +572,6 @@ async def _async_register_photos_view(hass: HomeAssistant) -> None:
 
 
 async def _async_copy_device_photos(hass: HomeAssistant) -> None:
-    """Копирует фото устройств из интеграции в config/www/ujin/ при старте."""
     if hass.data.get("ujin_photos_copied"):
         return
 
@@ -641,8 +619,6 @@ def _inbox_dir(hass: HomeAssistant) -> Path:
 
 
 class UjinInboxView(HomeAssistantView):
-    """GET/POST/DELETE /api/ujin/inbox — список, чтение, загрузка, удаление."""
-
     url = "/api/ujin/inbox"
     name = "api:ujin:inbox"
     requires_auth = True
@@ -850,6 +826,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "coordinator": None,
         "dev_by_serial": {},
         "all_known_devices": [],
+        "cloud_inbox_hashes": {},
     }
 
     hub = UjinHub(hass, entry, entry.data.get("port", DEFAULT_PORT))
@@ -989,6 +966,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         dev["_transport"] = _local_transport(serial)
         return dev
 
+    async def _write_cloud_inbox_for(dev: dict[str, Any]) -> None:
+        try:
+            serial = int(dev["id"])
+        except (KeyError, TypeError, ValueError):
+            return
+        signals = dev.get("signals") or {}
+        if not isinstance(signals, dict) or not signals:
+            return
+        try:
+            h = hashlib.sha256(
+                json.dumps(signals, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+            ).hexdigest()
+        except Exception:
+            h = None
+        hashes = data.setdefault("cloud_inbox_hashes", {})
+        if h is not None and hashes.get(serial) == h:
+            return
+        meta: dict[str, Any] = {
+            "serial": serial,
+            "model": dev.get("_model") or "",
+        }
+        cloud_signals = [k for k in signals.keys()]
+        try:
+            await hub.async_inbox_from_cloud(serial, meta, dict(signals), cloud_signals)
+            if h is not None:
+                hashes[serial] = h
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("UJIN: cloud inbox write failed for %s: %s", serial, err)
+
     async def async_update_data() -> list[dict[str, Any]]:
         await async_get_manifest(hass)
         cloud_devices = []
@@ -1042,6 +1048,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 dev["_transport"] = "cloud"
 
         result = list(dev_by_serial.values())
+
+        # Облачный инбокс: пишем/обновляем для всех устройств (с дедупликацией по хэшу)
+        if api_client is not None:
+            for dev in result:
+                await _write_cloud_inbox_for(dev)
+
         _sync_registry(hass, entry, result)
         return result
 
@@ -1101,7 +1113,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _desired_device_name(dev: dict[str, Any], serial: int) -> str:
-    """Имя для НОВОГО устройства: манифест → облако → UJIN."""
     manifest_name = manifest_device_name(dev.get("_model"))
     cloud_name = (dev.get("name") or "").strip()
     if cloud_name == f"UJIN {serial}" or not cloud_name:
@@ -1113,7 +1124,6 @@ def _desired_device_name(dev: dict[str, Any], serial: int) -> str:
 def _sync_registry(
     hass: HomeAssistant, entry: ConfigEntry, devices: list[dict[str, Any]]
 ) -> None:
-    """Создаёт/обновляет устройства в реестре HA."""
     area_reg = ar.async_get(hass)
     dev_reg = dr.async_get(hass)
 

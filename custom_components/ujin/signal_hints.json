@@ -818,5 +818,24 @@
     "category": "main",
     "name": "Включение зигби сопряжения",
     "description": "Включение зигби сопряжения"
+  },
+  "lkw-flag": {
+    "type": "switch",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "Восстановление после отключения питания",
+    "description": "Восстановление после отключения питания"
+  },
+  "m3": {
+    "type": "sensor",
+    "device_class": "",
+    "unit": "",
+    "state_class": "",
+    "category": "main",
+    "name": "объем",
+    "description": "объем",
+    "cloud": true
   }
 }

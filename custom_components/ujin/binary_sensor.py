@@ -2,6 +2,7 @@
 """Binary sensor platform for Ujin Smart Home."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -23,7 +24,6 @@ from .protocol import value_is_on
 
 
 def _resolve_binary_device_class(name: str | None) -> BinarySensorDeviceClass | None:
-    """Резолвит device_class по значению (регистронезависимо), не по имени члена."""
     if not name:
         return None
     val = str(name).strip().lower()
@@ -140,6 +140,21 @@ class UjinManifestPulse(UjinManifestEntity, BinarySensorEntity):
             "last_event": self._last_event,
         }
 
+    def _safe_write_state(self) -> None:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            try:
+                if self.hass and self.hass.loop:
+                    self.hass.loop.call_soon_threadsafe(self.async_write_ha_state)
+                    return
+            except Exception:  # noqa: BLE001
+                return
+        try:
+            self.async_write_ha_state()
+        except Exception:  # noqa: BLE001
+            pass
+
     def _trigger(self) -> None:
         self._is_on = True
         if self._cancel is not None:
@@ -147,12 +162,12 @@ class UjinManifestPulse(UjinManifestEntity, BinarySensorEntity):
         self._cancel = async_call_later(
             self.hass, self._reset_ms / 1000.0, self._reset
         )
-        self.async_write_ha_state()
+        self._safe_write_state()
 
     def _reset(self, _now=None) -> None:
         self._cancel = None
         self._is_on = False
-        self.async_write_ha_state()
+        self._safe_write_state()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -166,7 +181,7 @@ class UjinManifestPulse(UjinManifestEntity, BinarySensorEntity):
         if value is not None and value != self._last_event:
             self._last_event = value
             self._trigger()
-        self.async_write_ha_state()
+        self._safe_write_state()
 
     async def async_will_remove_from_hass(self) -> None:
         if self._cancel is not None:

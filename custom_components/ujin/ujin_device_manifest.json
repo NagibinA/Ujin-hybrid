@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.7",
+    "manifest_version": "4.8",
     "created": "2027-01-01",
-    "integration_version": "4.10.7"
+    "integration_version": "4.10.8"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -1035,7 +1035,7 @@
       "device_class": ""
     },
     "Z_JOIN": {
-      "type": "button",
+      "type": "switch",
       "signal": "z-join",
       "name": "Включить сопряжение с ZigBee",
       "icon": "mdi:zigbee",
@@ -1583,6 +1583,16 @@
       "category": "main",
       "state_class": "MEASUREMENT",
       "text": true
+    },
+    "M3": {
+      "type": "sensor",
+      "signal": "m3",
+      "name": "Объем",
+      "category": "main",
+      "cloud": true,
+      "state_class": "MEASUREMENT",
+      "unit": "m³",
+      "icon": "mdi:counter"
     }
   },
   "sensor_rf": {
@@ -1715,11 +1725,11 @@
         "switches": [
           "BPS",
           "KID_BL",
-          "WET_CLEAN"
+          "WET_CLEAN",
+          "Z_JOIN"
         ],
         "buttons": [
           "SHOW_YOU",
-          "Z_JOIN",
           "RESET"
         ]
       }
@@ -2347,6 +2357,17 @@
     "manufacturer": "Ujin",
     "model": "ujin-module-m10015",
     "base": {},
+    "versions": {}
+  },
+  "counter_cold": {
+    "device_name": "Счетчик холодной воды",
+    "manufacturer": "Ujin",
+    "model": "counter_cold",
+    "base": {
+      "sensors": [
+        "M3"
+      ]
+    },
     "versions": {}
   }
 }
