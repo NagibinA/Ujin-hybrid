@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "manifest_version": "4.8",
-    "created": "2026-12-31",
-    "integration_version": "4.10.8"
+    "manifest_version": "4.7",
+    "created": "2027-01-01",
+    "integration_version": "4.10.7"
   },
   "_modules": {
     "112": "sensor_rf",
@@ -100,7 +100,7 @@
       "device_class": "HUMIDITY",
       "unit": "%",
       "state_class": "MEASUREMENT",
-      "enabled_by": "qua-en",
+      "enabled_by": "term-en",
       "cloud": true
     },
     "LUX": {
@@ -1105,7 +1105,8 @@
       "category": "diagnostic",
       "text": true,
       "timestamp": true,
-      "utc": "time-utc"
+      "utc": "time-utc",
+      "icon": "mdi:run"
     },
     "IN1T": {
       "type": "sensor",
@@ -1132,14 +1133,17 @@
       "type": "sensor",
       "signal": "imp1",
       "name": "Количество импульсов на 1 входе",
-      "category": "main"
+      "category": "main",
+      "text": true,
+      "state_class": "MEASUREMENT",
+      "icon": "mdi:counter"
     },
     "WET_CLEAN": {
       "type": "switch",
       "signal": "wet_clean",
       "name": "Влажная уборка",
       "category": "config",
-      "icon": "bianca:extra-water"
+      "icon": "mdi:waves"
     },
     "LD_BRK": {
       "type": "sensor",
@@ -1543,7 +1547,8 @@
       "category": "diagnostic",
       "text": true,
       "timestamp": true,
-      "utc": "time-utc"
+      "utc": "time-utc",
+      "icon": "mdi:clock-time-eight-outline"
     },
     "PIR_NO_ENABLE": {
       "type": "binary_sensor",
@@ -1552,6 +1557,32 @@
       "category": "main",
       "device_class": "MOTION",
       "cloud": true
+    },
+    "NOISE_DB_NO_MIC": {
+      "type": "sensor",
+      "signal": "noise-db",
+      "name_key": "noise_db",
+      "category": "main",
+      "device_class": "SOUND_PRESSURE",
+      "unit": "dB",
+      "state_class": "MEASUREMENT"
+    },
+    "HUM_NO_ENABLE": {
+      "type": "sensor",
+      "signal": "hum",
+      "name_key": "hum",
+      "category": "main",
+      "device_class": "HUMIDITY",
+      "unit": "%",
+      "state_class": "MEASUREMENT"
+    },
+    "ADC": {
+      "type": "sensor",
+      "signal": "in2adc",
+      "name": "АЦП на входе 2",
+      "category": "main",
+      "state_class": "MEASUREMENT",
+      "text": true
     }
   },
   "sensor_rf": {
@@ -1604,7 +1635,9 @@
           "RSSI",
           "IN1T",
           "IN2T",
-          "IMP1"
+          "IMP1",
+          "TIME",
+          "ADC"
         ],
         "buttons": [
           "RESET"
@@ -1822,14 +1855,14 @@
         "TERM",
         "TERM_SEX",
         "TREG_ERR",
-        "HUM",
         "LUX",
         "CO2",
         "TVOC",
         "AIR_PRESSURE",
         "AIR_IAQ",
         "NOISE_DB",
-        "BRD_TERM"
+        "BRD_TERM",
+        "HUM_NO_ENABLE"
       ],
       "numbers": [
         "BR_LCD",
@@ -2009,11 +2042,11 @@
         "UPDATE_AVAILABLE"
       ],
       "sensors": [
-        "RSSI_ALT",
         "BRD_TERM",
         "POWER",
         "CURRENT",
-        "PWR_AC_IN"
+        "PWR_AC_IN",
+        "RSSI"
       ],
       "buttons": [
         "RESET"

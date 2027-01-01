@@ -50,7 +50,7 @@ from .manifest_registry import async_reconcile_manifest_entities
 
 _LOGGER = logging.getLogger(__name__)
 
-INTEGRATION_BUILD = "4.10.8-editor (2026-12-31)"
+INTEGRATION_BUILD = "4.10.7-editor (2027-01-01)"
 SCAN_INTERVAL = timedelta(seconds=60)
 
 _MANIFEST_PATH = Path(__file__).parent / "ujin_device_manifest.json"
