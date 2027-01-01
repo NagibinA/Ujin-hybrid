@@ -72,6 +72,10 @@ class UjinEditorPanel extends HTMLElement {
     this._devImport = null;
     this._devImportResult = null;
     this._lastDeviceImportSnapshot = null;
+    this._shExport = null;
+    this._shImport = null;
+    this._shImportResult = null;
+    this._lastSignalHintsSnapshot = null;
     this._inboxCacheList = null;
     this._inboxCacheFiles = null;
     this._dirty = false;
@@ -247,7 +251,6 @@ class UjinEditorPanel extends HTMLElement {
         .devices-block .dev-head { padding: 4px 10px; }
         .devices-block .dev-head .model-badge { font-size: 11px; }
 
-        /* Единая строка фильтров (поиск + селекты + кнопки) */
         .ui-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
         .ui-filter-input {
           flex: 1; min-width: 180px; margin: 0;
@@ -257,12 +260,9 @@ class UjinEditorPanel extends HTMLElement {
           background: #fff; color: #1c2733;
         }
         .ui-filter-input:focus { outline: none; border-color: #1a6fd4; }
-        .ui-filter-select {
-          min-width: 130px;
-        }
+        .ui-filter-select { min-width: 130px; }
         .ui-filter-select select {
-          width: 100%;
-          height: 32px; padding: 0 6px;
+          width: 100%; height: 32px; padding: 0 6px;
           border: 1px solid #d7dde3; border-radius: 6px;
           font: inherit; font-size: 13px; box-sizing: border-box;
           background: #fff; color: #1c2733;
@@ -278,7 +278,22 @@ class UjinEditorPanel extends HTMLElement {
         .ui-filter-btn:hover { border-color: #1a6fd4; color: #1a6fd4; }
         .ui-filter-btn.primary { background: #1a6fd4; border-color: #1a6fd4; color: #fff; }
         .ui-filter-btn.primary:hover { background: #155cb0; color: #fff; }
+        .ui-filter-btn.danger { border-color: #c0392b; color: #c0392b; }
+        .ui-filter-btn.danger:hover { background: #c0392b; color: #fff; }
 
+        .item-ctrl {
+          height: 26px; padding: 0 8px;
+          border: 1px solid #d7dde3; border-radius: 6px;
+          font: inherit; font-size: 12px; box-sizing: border-box;
+          background: #fff; color: #1c2733; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 4px;
+        }
+        .item-ctrl:hover { border-color: #1a6fd4; color: #1a6fd4; }
+        .item-ctrl.primary { background: #1a6fd4; border-color: #1a6fd4; color: #fff; }
+        .item-ctrl.primary:hover { background: #155cb0; color: #fff; }
+        .item-ctrl.danger { border-color: #c0392b; color: #c0392b; }
+        .item-ctrl.danger:hover { background: #c0392b; color: #fff; }
+        select.item-ctrl { padding: 0 4px; }
       </style>
       <header>
         <span id="status" class="status-dot ok" title="Готов к работе">✓</span>
@@ -580,6 +595,22 @@ class UjinEditorPanel extends HTMLElement {
     }
     if (this.currentView === "device-import-result") {
       div.innerHTML = this.renderDeviceImportResultPage();
+      return;
+    }
+    if (this.currentView === "signal-hints-export") {
+      div.innerHTML = this.renderSignalHintsExportPage();
+      return;
+    }
+    if (this.currentView === "signal-hints-import") {
+      div.innerHTML = this.renderSignalHintsImportPage();
+      return;
+    }
+    if (this.currentView === "signal-hints-import-preview") {
+      div.innerHTML = this.renderSignalHintsImportPreviewPage();
+      return;
+    }
+    if (this.currentView === "signal-hints-import-result") {
+      div.innerHTML = this.renderSignalHintsImportResultPage();
       return;
     }
     if (this.currentView === "add-entity") {
