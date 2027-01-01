@@ -2,7 +2,6 @@
 import { renderDeviceCard } from "../render.js";
 import { renderTemplates } from "./templates.js";
 import { renderModules } from "./modules.js";
-import { HELP_HTML } from "./help.js";
 import { esc } from "./helpers.js";
 
 export const listViews = {

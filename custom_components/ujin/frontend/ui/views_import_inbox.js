@@ -100,6 +100,7 @@ export const importInboxViews = {
       this._importTargetDevice = this._guessImportTargetDevice(this._importParsed);
       this._importNewDevName = undefined;
       this._importNewModel = undefined;
+      this._importTargetChangeOpen = false;
       this.currentView = "import-preview";
       this.renderContent();
     } catch (e) {
@@ -130,8 +131,14 @@ export const importInboxViews = {
     return "__new__";
   },
 
+  _importToggleTargetChange() {
+    this._importTargetChangeOpen = !this._importTargetChangeOpen;
+    this.renderContent();
+  },
+
   _importSetTargetDevice(value) {
     this._importTargetDevice = value;
+    this._importTargetChangeOpen = false;
     this.renderContent();
   },
 
@@ -556,13 +563,31 @@ export const importInboxViews = {
       ...Object.fromEntries(deviceKeys.map(k => [k, `${k} — ${(this.manifest[k].device_name || "")}`])),
     };
 
-    const deviceSelHtml = `
-      <div class="field"><label>Устройство</label>
-        <select onchange="this.getRootNode().host._importSetTargetDevice(this.value)">
-          ${deviceOptions.map(k => `<option value="${esc(k)}" ${k === targetDev ? "selected" : ""}>${esc(deviceLabels[k] || k)}</option>`).join("")}
-        </select>
-      </div>
+    const deviceSelectHtml = `
+      <select onchange="this.getRootNode().host._importSetTargetDevice(this.value)">
+        ${deviceOptions.map(k => `<option value="${esc(k)}" ${k === targetDev ? "selected" : ""}>${esc(deviceLabels[k] || k)}</option>`).join("")}
+      </select>
     `;
+
+    const targetSummary = (() => {
+      if (targetDev === "__new__") return "";
+      const dev = this.manifest[targetDev] || {};
+      return `
+        <div class="row" style="align-items:center;">
+          <label>Цель импорта:</label>
+          <span style="flex:1; min-width:0;">
+            <b>${esc(targetDev)}</b> — ${esc(dev.device_name || "")}
+          </span>
+          <button class="small" onclick="this.getRootNode().host._importToggleTargetChange()">
+            ${this._importTargetChangeOpen ? "скрыть" : "изменить"}
+          </button>
+        </div>
+      `;
+    })();
+
+    const targetSelectBlock = this._importTargetChangeOpen
+      ? `<div class="row"><label>Перенаправить в:</label>${deviceSelectHtml}</div>`
+      : "";
 
     const devForVersions = st.deviceExists ? this.manifest[targetDev] : null;
     const versions = devForVersions ? ["base", ...Object.keys(devForVersions.versions || {})] : ["base"];
@@ -582,6 +607,10 @@ export const importInboxViews = {
       </div>
       ${p.m ? `<div class="hint">Дочернее устройство: модель подставлена из кода модуля (${esc(p.m)}),
         код будет зарегистрирован в _modules${moduleConflict ? ` — сейчас он привязан к «${esc(this.manifest._modules[p.m])}», при сохранении будет подтверждение` : ""}.</div>` : ""}
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer; font-size:12px; color:#1a6fd4;">или выбрать существующее устройство</summary>
+        <div class="row" style="margin-top:6px;"><label>Устройство:</label>${deviceSelectHtml}</div>
+      </details>
     ` : "";
 
     const actionRows = (p.actions || []).map((a, idx) => {
@@ -729,7 +758,8 @@ export const importInboxViews = {
           <div class="row"><label>model</label><span>${esc(p.model || "—")}</span></div>
           <div class="row"><label>ключ из файла</label><span>${esc(p.modelKey || "—")}</span></div>
           <div class="row"><label>состояние</label><span>${deviceStatus}</span></div>
-          ${deviceSelHtml}
+          ${targetSummary}
+          ${targetSelectBlock}
           ${newDevForm}
           <div class="row"><label>m (код)</label><span>${esc(p.m || "—")}</span></div>
           <div class="row"><label>controller</label><span>${esc(p.controller || "—")}</span></div>

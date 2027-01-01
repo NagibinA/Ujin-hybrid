@@ -23,6 +23,10 @@ export function renderBase(host, devKey, dev) {
 }
 
 export function renderVersions(host, devKey, dev) {
+  if (host && typeof host._isChildDevice === "function" && host._isChildDevice(devKey, dev)) {
+    return "";
+  }
+
   const versions = dev.versions || {};
   const vKeys = Object.keys(versions);
 

@@ -1,6 +1,20 @@
 // ui/actions_devices.js
 
 export const deviceActions = {
+  _isChildDevice(devKey, dev) {
+    const key = String(devKey || "").toLowerCase();
+    const model = String((dev && dev.model) || "").toLowerCase();
+
+    if (model.startsWith("ujin-module-m") || key.startsWith("ujin-module-m")) return true;
+
+    const modules = (this.manifest && this.manifest._modules) || {};
+    for (const m of Object.values(modules)) {
+      const mm = String(m || "").toLowerCase();
+      if (mm && (mm === model || mm === key)) return true;
+    }
+    return false;
+  },
+
   updateName(key, value) {
     if (this.manifest && this.manifest[key]) {
       this.manifest[key].device_name = value;
@@ -21,6 +35,10 @@ export const deviceActions = {
   addVersion(devKey) {
     const dev = this.manifest[devKey];
     if (!dev) return;
+    if (this._isChildDevice(devKey, dev)) {
+      alert("Дочерние модули (ZigBee) не используют версии — дельта-версии для них не нужны.");
+      return;
+    }
     const raw = prompt("Версия (например, 2.8.2):", "");
     if (!raw) return;
     const vid = String(raw).trim();
@@ -103,7 +121,6 @@ export const deviceActions = {
       return;
     }
 
-    // Fallback: если тела ещё нет в DOM (например, карточка была свёрнута) — перерисовать с сохранением скролла
     this.renderDevices();
   },
 

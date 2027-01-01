@@ -17,7 +17,7 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
           <span class="sig err">${refName}</span>
           <span class="key">шаблон не найден</span>
           <span class="actions">
-            <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
+            <button class="item-ctrl danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
           </span>
         </div>
       </div>
@@ -31,6 +31,27 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
   const tplBadge = isRef ? `<span class="badge">${refName}</span>` : "";
 
   const versions = Object.keys(host.manifest[devKey].versions || {});
+  const currentTarget = (containerType === "base") ? "base" : `ver:${versionId}`;
+
+  const moveCopyOptions = [];
+  const targets = [["base", "base"]];
+  for (const v of versions) targets.push([`ver:${v}`, `версия ${v}`]);
+  for (const [val, label] of targets) {
+    if (val === currentTarget) continue;
+    moveCopyOptions.push(`<option value="move:${val}">перенести → ${label}</option>`);
+    moveCopyOptions.push(`<option value="copy:${val}">копировать → ${label}</option>`);
+  }
+
+  const moveCopySelect = moveCopyOptions.length
+    ? `
+      <select class="item-ctrl" style="max-width:190px;"
+        onchange="this.getRootNode().host._itemMoveOrCopy('${devKey}','${containerType}','${versionId || ""}','${sec}',${index},this.value); this.value='';">
+        <option value="">— перенести / копировать —</option>
+        ${moveCopyOptions.join("")}
+      </select>
+    `
+    : "";
+
   const moveHtml = `
     <div class="field" style="margin-top:10px;border-top:1px dashed #d7dde3;padding-top:6px;">
       <label>Перенос</label>
@@ -53,11 +74,12 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
           ${tplBadge}
           ${disabledBadge}
           <span class="actions">
-            <button class="small primary" title="Открыть шаблон на вкладке «Шаблоны»"
+            ${moveCopySelect}
+            <button class="item-ctrl primary" title="Открыть шаблон на вкладке «Шаблоны»"
               onclick="event.stopPropagation(); this.getRootNode().host.openTemplateFromDevice('${refName}')">
               → открыть шаблон
             </button>
-            <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
+            <button class="item-ctrl danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
           </span>
         </div>
         <div class="item-body ${isOpen ? "open" : ""}">
@@ -87,7 +109,7 @@ export function renderItem(host, devKey, containerType, versionId, sec, index, i
         ${tplBadge}
         ${disabledBadge}
         <span class="actions">
-          <button class="small danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
+          <button class="item-ctrl danger" onclick="event.stopPropagation(); this.getRootNode().host.deleteRef('${devKey}','${containerType}','${versionId || ""}','${sec}',${index})">✕</button>
         </span>
       </div>
       <div class="item-body ${isOpen ? "open" : ""}">

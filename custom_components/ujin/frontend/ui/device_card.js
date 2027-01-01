@@ -7,6 +7,8 @@ export function renderDeviceCard(host, key, dev) {
   const model = dev.model || "—";
   const collapsed = host.collapsedDevices ? host.collapsedDevices.has(key) : false;
 
+  const isChild = typeof host._isChildDevice === "function" ? host._isChildDevice(key, dev) : false;
+
   const baseHtml = renderBase(host, key, dev);
   const versionsHtml = renderVersions(host, key, dev);
 
@@ -54,10 +56,16 @@ export function renderDeviceCard(host, key, dev) {
                 ${baseHtml}
               </div>
 
-              <div style="margin-top:16px;">
-                <h3 style="font-size:14px;margin:8px 0;color:#1a6fd4;">VERSIONS (дельты)</h3>
-                ${versionsHtml}
-              </div>
+              ${isChild ? `
+                <div class="hint" style="margin-top:10px;">
+                  Дочерний модуль (ZigBee) — версии не используются, только base.
+                </div>
+              ` : `
+                <div style="margin-top:16px;">
+                  <h3 style="font-size:14px;margin:8px 0;color:#1a6fd4;">VERSIONS (дельты)</h3>
+                  ${versionsHtml}
+                </div>
+              `}
             </div>`
       }
     </div>

@@ -5,7 +5,7 @@ import {
 } from "./constants.js";
 import {
   esc, renderSelect, collectKnownSignals, renderRefKey, sanitizeKey, mergedFields,
-  templateCategoryError
+  templateCategoryError, getTranslation
 } from "./helpers.js";
 import { SIGNAL_HINTS } from "./signal_hints.js";
 
@@ -278,6 +278,365 @@ export const createViews = {
     this.renderContent();
   },
 
+  // ---------- draft: value_map / options ----------
+
+  _draftValueMapInit() {
+    if (!this._draft) return {};
+    if (!this._draft.value_map || typeof this._draft.value_map !== "object" || Array.isArray(this._draft.value_map)) {
+      this._draft.value_map = {};
+    }
+    return this._draft.value_map;
+  },
+
+  _draftValueMapField(oldKey, newKey, newVal) {
+    const map = this._draftValueMapInit();
+    const finalKey = (newKey !== undefined && newKey !== null) ? String(newKey) : String(oldKey);
+    const finalVal = newVal !== undefined ? String(newVal) : "";
+    const oldVal = map[String(oldKey)];
+    if (String(oldKey) === finalKey && oldVal === finalVal) return;
+    if (oldKey !== undefined && oldKey !== null && String(oldKey) !== finalKey) {
+      delete map[oldKey];
+    }
+    map[finalKey] = finalVal;
+    this.markDirty();
+  },
+
+  _draftValueMapAdd() {
+    const map = this._draftValueMapInit();
+    let n = 1;
+    while (map[String(n)] !== undefined) n++;
+    map[String(n)] = "";
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftValueMapDelete(key) {
+    const map = this._draftValueMapInit();
+    delete map[key];
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftOptionsInit() {
+    if (!this._draft) return [];
+    if (!Array.isArray(this._draft.options)) this._draft.options = [];
+    return this._draft.options;
+  },
+
+  _draftOptionField(idx, field, value) {
+    const list = this._draftOptionsInit();
+    if (!list[idx]) list[idx] = { value: 0, label: "" };
+    const item = list[idx];
+    if (field === "value") {
+      const trimmed = String(value).trim();
+      const num = Number(trimmed);
+      item.value = (trimmed !== "" && !isNaN(num)) ? num : value;
+    } else {
+      item[field] = value;
+    }
+    this.markDirty();
+  },
+
+  _draftOptionAdd() {
+    const list = this._draftOptionsInit();
+    list.push({ value: 0, label: "" });
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftOptionDelete(idx) {
+    const list = this._draftOptionsInit();
+    list.splice(idx, 1);
+    this.markDirty();
+    this.renderContent();
+  },
+
+  // ---------- draft: climate features (как в climate_features.js) ----------
+
+  _draftFeaturesInit() {
+    if (!this._draft) return {};
+    if (!this._draft.features || typeof this._draft.features !== "object" || Array.isArray(this._draft.features)) {
+      this._draft.features = {};
+    }
+    return this._draft.features;
+  },
+
+  _draftFeatureField(field, value) {
+    const f = this._draftFeaturesInit();
+    f[field] = value;
+    this.markDirty();
+  },
+
+  _draftFeatureNumber(field, value) {
+    const f = this._draftFeaturesInit();
+    const trimmed = String(value).trim();
+    if (trimmed === "") delete f[field];
+    else {
+      const n = Number(trimmed);
+      f[field] = isNaN(n) ? trimmed : n;
+    }
+    this.markDirty();
+  },
+
+  _draftFeatureListItem(listKey, itemIdx, value) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f[listKey])) f[listKey] = [];
+    f[listKey][itemIdx] = value;
+    this.markDirty();
+  },
+
+  _draftFeatureListAdd(listKey) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f[listKey])) f[listKey] = [];
+    f[listKey].push("");
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftFeatureListDelete(listKey, itemIdx) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f[listKey])) return;
+    f[listKey].splice(itemIdx, 1);
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftFeatureModeValue(modeIdx, rawValue) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.mode)) return;
+    const m = f.mode[modeIdx];
+    if (!m) return;
+    const trimmed = String(rawValue).trim();
+    if (trimmed.includes(",")) {
+      m.value = trimmed.split(",").map(s => {
+        const n = Number(s.trim());
+        return (s.trim() !== "" && !isNaN(n)) ? n : s.trim();
+      });
+    } else {
+      const n = Number(trimmed);
+      m.value = (trimmed !== "" && !isNaN(n)) ? n : rawValue;
+    }
+    this.markDirty();
+  },
+
+  _draftFeatureModeField(modeIdx, field, value) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.mode)) return;
+    const m = f.mode[modeIdx];
+    if (!m) return;
+    m[field] = value;
+    this.markDirty();
+  },
+
+  _draftFeatureModeAdd() {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.mode)) f.mode = [];
+    f.mode.push({ value: 0, hvac: "off", name: "" });
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftFeatureModeDelete(modeIdx) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.mode)) return;
+    f.mode.splice(modeIdx, 1);
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftFeaturePresetField(presetIdx, field, value) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.preset)) return;
+    const p = f.preset[presetIdx];
+    if (!p) return;
+    if (field === "value") {
+      const trimmed = String(value).trim();
+      const n = Number(trimmed);
+      p.value = (trimmed !== "" && !isNaN(n)) ? n : value;
+    } else {
+      p[field] = value;
+    }
+    this.markDirty();
+  },
+
+  _draftFeaturePresetNumber(presetIdx, field, value) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.preset)) return;
+    const p = f.preset[presetIdx];
+    if (!p) return;
+    const trimmed = String(value).trim();
+    if (trimmed === "") delete p[field];
+    else {
+      const n = Number(trimmed);
+      p[field] = isNaN(n) ? trimmed : n;
+    }
+    this.markDirty();
+  },
+
+  _draftFeaturePresetAdd() {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.preset)) f.preset = [];
+    f.preset.push({ value: 0, name: "" });
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftFeaturePresetDelete(presetIdx) {
+    const f = this._draftFeaturesInit();
+    if (!Array.isArray(f.preset)) return;
+    f.preset.splice(presetIdx, 1);
+    this.markDirty();
+    this.renderContent();
+  },
+
+  _draftRenderClimateFeatures(d) {
+    const f = (d.features && typeof d.features === "object" && !Array.isArray(d.features)) ? d.features : {};
+    const currentList = Array.isArray(f.current) ? f.current : [];
+    const currentNames = Array.isArray(f.current_names) ? f.current_names : [];
+    const modeList = Array.isArray(f.mode) ? f.mode : [];
+    const presetList = Array.isArray(f.preset) ? f.preset : [];
+
+    const numField = (label, field) => `
+      <div class="field">
+        <label>${esc(label)}</label>
+        <input type="text" value="${esc(f[field] ?? "")}"
+          onchange="this.getRootNode().host._draftFeatureNumber('${field}', this.value)">
+      </div>
+    `;
+    const strField = (label, field) => `
+      <div class="field">
+        <label>${esc(label)}</label>
+        <input type="text" value="${esc(f[field] ?? "")}"
+          onchange="this.getRootNode().host._draftFeatureField('${field}', this.value)">
+      </div>
+    `;
+
+    let html = `
+      <div class="field">
+        <label>target</label>
+        <input type="text" value="${esc(f.target || "")}"
+          onchange="this.getRootNode().host._draftFeatureField('target', this.value)">
+      </div>
+      <div class="field">
+        <label>mode_signal</label>
+        <input type="text" value="${esc(f.mode_signal || "")}"
+          onchange="this.getRootNode().host._draftFeatureField('mode_signal', this.value)">
+      </div>
+      <div class="field">
+        <label>preset_signal</label>
+        <input type="text" value="${esc(f.preset_signal || "")}"
+          onchange="this.getRootNode().host._draftFeatureField('preset_signal', this.value)">
+      </div>
+
+      ${numField("min_temp", "min_temp")}
+      ${numField("max_temp", "max_temp")}
+      ${numField("temperature_step", "temperature_step")}
+      ${strField("min_temp_signal", "min_temp_signal")}
+      ${strField("max_temp_signal", "max_temp_signal")}
+      ${strField("temperature_step_signal", "temperature_step_signal")}
+
+      <div class="field">
+        <label>action_signal</label>
+        <input type="text" value="${esc(f.action_signal || "")}"
+          onchange="this.getRootNode().host._draftFeatureField('action_signal', this.value)">
+      </div>
+      ${strField("action_on", "action_on")}
+      ${strField("action_off", "action_off")}
+
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>current</label>
+        <div style="width:100%;">
+          ${currentList.map((v, i) => `
+            <div class="kv-row">
+              <input class="kv-val" type="text" value="${esc(v)}"
+                onchange="this.getRootNode().host._draftFeatureListItem('current', ${i}, this.value)">
+              <button class="small danger" onclick="this.getRootNode().host._draftFeatureListDelete('current', ${i})">✕</button>
+            </div>
+          `).join("") || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftFeatureListAdd('current')">+ current</button>
+        </div>
+      </div>
+
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>current_names</label>
+        <div style="width:100%;">
+          ${currentNames.map((v, i) => `
+            <div class="kv-row">
+              <input class="kv-val" type="text" value="${esc(v)}"
+                onchange="this.getRootNode().host._draftFeatureListItem('current_names', ${i}, this.value)">
+              <button class="small danger" onclick="this.getRootNode().host._draftFeatureListDelete('current_names', ${i})">✕</button>
+            </div>
+          `).join("") || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftFeatureListAdd('current_names')">+ current_names</button>
+        </div>
+      </div>
+
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>mode</label>
+        <div style="width:100%;">
+          ${modeList.map((m, i) => `
+            <div class="kv-row">
+              <input class="kv-key" type="text" value="${esc(Array.isArray(m.value) ? m.value.join(",") : (m.value ?? ""))}" placeholder="value"
+                onchange="this.getRootNode().host._draftFeatureModeValue(${i}, this.value)">
+              <input class="kv-val" type="text" value="${esc(m.hvac || "")}" placeholder="hvac"
+                onchange="this.getRootNode().host._draftFeatureModeField(${i}, 'hvac', this.value)">
+              <input class="kv-val" type="text" value="${esc(m.name || "")}" placeholder="name"
+                onchange="this.getRootNode().host._draftFeatureModeField(${i}, 'name', this.value)">
+              <button class="small danger" onclick="this.getRootNode().host._draftFeatureModeDelete(${i})">✕</button>
+            </div>
+          `).join("") || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftFeatureModeAdd()">+ режим</button>
+        </div>
+      </div>
+
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label>preset</label>
+        <div style="width:100%;">
+          ${presetList.map((p, i) => `
+            <div class="kv-row" style="flex-wrap:wrap;">
+              <input class="kv-key" type="text" value="${esc(p.value ?? "")}" placeholder="value"
+                onchange="this.getRootNode().host._draftFeaturePresetField(${i}, 'value', this.value)">
+              <input class="kv-val" type="text" value="${esc(p.name || "")}" placeholder="name"
+                onchange="this.getRootNode().host._draftFeaturePresetField(${i}, 'name', this.value)">
+              <input class="kv-val" type="text" value="${esc(p.min_temp ?? "")}" placeholder="min_temp"
+                onchange="this.getRootNode().host._draftFeaturePresetNumber(${i}, 'min_temp', this.value)">
+              <input class="kv-val" type="text" value="${esc(p.max_temp ?? "")}" placeholder="max_temp"
+                onchange="this.getRootNode().host._draftFeaturePresetNumber(${i}, 'max_temp', this.value)">
+              <input class="kv-val" type="text" value="${esc(p.temperature_step ?? "")}" placeholder="temperature_step"
+                onchange="this.getRootNode().host._draftFeaturePresetNumber(${i}, 'temperature_step', this.value)">
+              <button class="small danger" onclick="this.getRootNode().host._draftFeaturePresetDelete(${i})">✕</button>
+            </div>
+          `).join("") || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftFeaturePresetAdd()">+ пресет</button>
+        </div>
+      </div>
+    `;
+
+    return html;
+  },
+
+  // ---------- draft: utc как select + ручной ввод ----------
+
+  _draftRenderUtc(d) {
+    const knownList = collectKnownSignals(this.manifest);
+    const cur = d.utc === undefined || d.utc === null ? "" : String(d.utc);
+    const select = renderRefKey(
+      this,
+      "utc",
+      cur,
+      knownList,
+      `this.getRootNode().host._draftSet('utc', this.value)`
+    );
+    return `
+      <div class="field"><label title="utc">Смещение UTC</label>
+        ${select}
+        <input type="text" value="${esc(cur)}" placeholder="ключ или минуты (time-utc или 180)"
+          onchange="this.getRootNode().host._draftSet('utc', (() => { const v = this.value.trim(); if (v === '') return ''; if (/^[a-zA-Z_]/.test(v)) return v; const n = Number(v); return isNaN(n) ? v : n; })())"
+          style="max-width:130px;">
+      </div>
+    `;
+  },
+
   _renderTargetSelectors(d) {
     const target = d._target;
     if (!target || !target.devKey) return "";
@@ -301,6 +660,59 @@ export const createViews = {
         <div class="meta-title">Куда добавить в устройстве ${esc(target.devKey)}</div>
         <div class="field"><label>секция</label>${secSel}</div>
         <div class="field"><label>версия</label>${verSel}</div>
+      </div>
+    `;
+  },
+
+  _draftRenderValueMap(d) {
+    const map = (d.value_map && typeof d.value_map === "object" && !Array.isArray(d.value_map)) ? d.value_map : {};
+    const keys = Object.keys(map);
+    let rows = "";
+    for (const k of keys) {
+      rows += `
+        <div class="kv-row">
+          <input class="kv-key" type="text" value="${esc(k)}"
+            onchange="this.getRootNode().host._draftValueMapField('${esc(k)}', this.value, this.nextElementSibling.value)">
+          <input class="kv-val" type="text" value="${esc(map[k])}"
+            onchange="this.getRootNode().host._draftValueMapField('${esc(k)}', this.previousElementSibling.value, this.value)">
+          <button class="small danger" onclick="this.getRootNode().host._draftValueMapDelete('${esc(k)}')">✕</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label title="value_map">Соответствие значений</label>
+        <div style="width:100%;">
+          ${rows || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftValueMapAdd()">+ значение</button>
+        </div>
+      </div>
+    `;
+  },
+
+  _draftRenderOptions(d) {
+    const list = Array.isArray(d.options) ? d.options : [];
+    let rows = "";
+    list.forEach((o, oi) => {
+      const val = o && o.value !== undefined ? o.value : "";
+      const label = o && o.label !== undefined ? o.label : "";
+      rows += `
+        <div class="kv-row">
+          <input class="kv-key" type="text" value="${esc(val)}" placeholder="значение"
+            onchange="this.getRootNode().host._draftOptionField(${oi}, 'value', this.value)">
+          <input class="kv-val" type="text" value="${esc(label)}" placeholder="подпись"
+            onchange="this.getRootNode().host._draftOptionField(${oi}, 'label', this.value)">
+          <button class="small danger" onclick="this.getRootNode().host._draftOptionDelete(${oi})">✕</button>
+        </div>
+      `;
+    });
+    return `
+      <div class="field" style="flex-direction:column;align-items:flex-start;">
+        <label title="options">Варианты выбора</label>
+        <div style="width:100%;">
+          ${rows || '<div class="hint">пусто</div>'}
+          <button class="small" onclick="this.getRootNode().host._draftOptionAdd()">+ вариант</button>
+        </div>
       </div>
     `;
   },
@@ -335,42 +747,15 @@ export const createViews = {
     if (has("device_class")) html += `<div class="field"><label>device_class</label>${renderSelect(dcList, dcCur, `${upd}('device_class', this.value)`)}</div>`;
     if (has("unit")) html += `<div class="field"><label>unit</label>${renderSelect(UNITS, d.unit, `${upd}('unit', this.value)`)}</div>`;
     if (has("state_class")) html += `<div class="field"><label>state_class</label>${renderSelect(STATE_CLASSES, d.state_class, `${upd}('state_class', this.value)`)}</div>`;
-    if (has("utc")) html += `
-      <div class="field"><label>utc</label>
-        <input type="text" value="${esc(d.utc)}" placeholder="ключ или минуты"
-          oninput="${upd}('utc', (() => { const v = this.value.trim(); if (v === '') return ''; if (/^[a-zA-Z_]/.test(v)) return v; const n = Number(v); return isNaN(n) ? v : n; })())">
-      </div>
-    `;
-    if (has("value_map")) html += `
-      <div class="field" style="flex-direction:column;align-items:flex-start;">
-        <label>value_map (JSON)</label>
-        <textarea class="json-area" rows="5"
-          onchange="this.getRootNode().host._draftJson('value_map', this.value)">${JSON.stringify(d.value_map || {}, null, 2)}</textarea>
-      </div>
-    `;
-    if (has("reset_after")) html += `
-      <div class="field"><label>reset_after (мс)</label>
-        <input type="number" step="1" min="0" value="${esc(d.reset_after)}"
-          oninput="${upd}('reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
-      </div>
-    `;
-    if (has("options")) html += `
-      <div class="field" style="flex-direction:column;align-items:flex-start;">
-        <label>options (JSON)</label>
-        <textarea class="json-area" rows="6"
-          onchange="this.getRootNode().host._draftJson('options', this.value)">${JSON.stringify(d.options || [], null, 2)}</textarea>
-      </div>
-    `;
-    if (has("features")) html += `
-      <div class="field" style="flex-direction:column;align-items:flex-start;">
-        <label>features (JSON)</label>
-        <textarea class="json-area" rows="8"
-          onchange="this.getRootNode().host._draftJson('features', this.value)">${JSON.stringify(d.features || {}, null, 2)}</textarea>
-      </div>
-    `;
+
     if (has("min")) html += `<div class="field"><label>min</label><input type="number" value="${esc(d.min ?? "")}" oninput="${upd}('min', this.value === '' ? '' : Number(this.value))"></div>`;
     if (has("max")) html += `<div class="field"><label>max</label><input type="number" value="${esc(d.max ?? "")}" oninput="${upd}('max', this.value === '' ? '' : Number(this.value))"></div>`;
     if (has("step")) html += `<div class="field"><label>step</label><input type="number" value="${esc(d.step ?? "")}" oninput="${upd}('step', this.value === '' ? '' : Number(this.value))"></div>`;
+
+    if (has("value_map")) html += this._draftRenderValueMap(d);
+    if (has("options")) html += this._draftRenderOptions(d);
+    if (has("features")) html += this._draftRenderClimateFeatures(d);
+
     if (has("enabled_by")) html += refSelect("enabled_by");
     if (has("inverted_by")) html += refSelect("inverted_by");
     if (has("brightness_max_key")) html += refSelect("brightness_max_key");
@@ -425,6 +810,11 @@ export const createViews = {
       ? CATEGORIES.filter(c => c !== "config")
       : CATEGORIES;
 
+    const domain = d.type || "sensor";
+    const nameKey = d.name_key || "";
+    const translationRu = nameKey ? getTranslation(this, domain, nameKey, "ru") : "";
+    const translationEn = nameKey ? getTranslation(this, domain, nameKey, "en") : "";
+
     return `
       <div class="device-page">
         <div class="page-actions">
@@ -464,7 +854,27 @@ export const createViews = {
               oninput="${upd}('description', this.value)">
           </div>
           <div class="field"><label title="name_key">Ключ перевода</label>
-            <input type="text" value="${esc(d.name_key)}" oninput="${upd}('name_key', this.value)">
+            <input type="text" value="${esc(nameKey)}" oninput="${upd}('name_key', this.value)">
+          </div>
+          <div class="field">
+            <label title="перевод по name_key (ru)">Перевод (ru)</label>
+            ${
+              nameKey
+                ? `<input type="text" value="${esc(translationRu)}" placeholder="Введите перевод для ${esc(domain)}.${esc(nameKey)}"
+                    onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value, 'ru')">
+                   ${translationRu ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translationRu)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">нет перевода</span>`}`
+                : `<span class="hint" style="color:#b7791f;">сначала задайте ключ перевода</span>`
+            }
+          </div>
+          <div class="field">
+            <label title="перевод по name_key (en)">English translation</label>
+            ${
+              nameKey
+                ? `<input type="text" value="${esc(translationEn)}" placeholder="Enter English name for ${esc(domain)}.${esc(nameKey)}"
+                    onchange="this.getRootNode().host.updateTranslation('${esc(domain)}', '${esc(nameKey)}', this.value, 'en')">
+                   ${translationEn ? `<span class="hint" style="margin-left:8px;color:#2e7d32;">→ ${esc(translationEn)}</span>` : `<span class="hint" style="margin-left:8px;color:#b7791f;">no translation</span>`}`
+                : `<span class="hint" style="color:#b7791f;">set name_key first</span>`
+            }
           </div>
           <div class="field"><label title="category">Категория</label>
             ${renderSelect(cats, d.category, `${upd}('category', this.value)`)}
@@ -490,6 +900,13 @@ export const createViews = {
           <div class="tpl-group-title">Дополнительно</div>
           ${has("text") ? `<div class="field"><label title="text">Текст</label><input type="checkbox" ${d.text ? "checked" : ""} onchange="${updCb}('text', this.checked)"></div>` : ""}
           ${has("timestamp") ? `<div class="field"><label title="timestamp">Время (timestamp)</label><input type="checkbox" ${d.timestamp ? "checked" : ""} onchange="${updCb}('timestamp', this.checked)"></div>` : ""}
+          ${has("utc") ? this._draftRenderUtc(d) : ""}
+          ${has("reset_after") ? `
+            <div class="field"><label title="reset_after">Импульс, мс</label>
+              <input type="number" step="1" min="0" value="${esc(d.reset_after)}"
+                oninput="${upd}('reset_after', this.value === '' ? '' : Math.round(Number(this.value)))">
+            </div>
+          ` : ""}
           ${has("cloud") ? `<div class="field"><label title="cloud">Облако</label><input type="checkbox" ${d.cloud ? "checked" : ""} onchange="${updCb}('cloud', this.checked)"></div>` : ""}
           <div class="field"><label title="disabled">Не создавать сущность</label>
             <input type="checkbox" ${d.disabled ? "checked" : ""} onchange="${updCb}('disabled', this.checked)">
@@ -660,6 +1077,7 @@ export const createViews = {
     if (!clean) { d.error = "Укажите ключ (технический)."; this.renderContent(); return; }
     if (this.manifest[clean]) { d.error = `Устройство "${clean}" уже существует.`; this.renderContent(); return; }
 
+    const isChildModel = /^ujin-module-m/i.test(String(d.model || clean));
     const dev = {
       device_name: (d.device_name || "").trim() || clean,
       manufacturer: (d.manufacturer || "").trim() || "Ujin",
@@ -671,6 +1089,9 @@ export const createViews = {
       },
       versions: {}
     };
+    if (!isChildModel) dev.versions = {};
+    else delete dev.versions;
+
     if (d.photo && d.photo.trim()) dev.photo = d.photo.trim();
 
     this.manifest[clean] = dev;

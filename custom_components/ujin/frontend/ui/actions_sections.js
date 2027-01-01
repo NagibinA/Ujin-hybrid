@@ -191,6 +191,77 @@ export const sectionActions = {
     }
   },
 
+  copyItem(devKey, fromType, fromVid, section, index, targetValue) {
+    if (!targetValue) return;
+    const dev = this.manifest[devKey];
+    if (!dev) return;
+    const fromContainer = this._resolveContainer(devKey, fromType, fromVid);
+    if (!fromContainer || !fromContainer[section]) return;
+    const ref = fromContainer[section][index];
+    if (ref === undefined) return;
+
+    let toContainer;
+    if (targetValue === "base") toContainer = dev.base;
+    else if (targetValue.startsWith("ver:")) {
+      const toVid = targetValue.slice(4);
+      if (!dev.versions[toVid]) return;
+      toContainer = dev.versions[toVid];
+    } else return;
+
+    if (!toContainer[section]) toContainer[section] = [];
+
+    const refName = typeof ref === "string" ? ref : null;
+    const refObj = isPlainObject(ref) ? ref : null;
+    let refSignal = null;
+    let pushValue = ref;
+
+    if (refName) {
+      const tpl = this.manifest._templates[refName] || {};
+      refSignal = tpl.signal || refName;
+      pushValue = refName;
+    } else if (refObj) {
+      if (refObj.signal) {
+        const tplKey = ensureTemplateForObject(this, refObj, section);
+        if (tplKey) {
+          refSignal = refObj.signal;
+          pushValue = tplKey;
+        } else {
+          refSignal = refObj.signal;
+          pushValue = refObj;
+        }
+      } else {
+        refSignal = refObj.name || "—";
+        pushValue = refObj;
+      }
+    } else {
+      return;
+    }
+
+    const duplicate = toContainer[section].some(x => {
+      if (typeof x === "string") {
+        const t = this.manifest._templates[x];
+        return (t && t.signal) === refSignal || x === refName;
+      }
+      return x && x.signal === refSignal;
+    });
+    if (duplicate) {
+      alert(`Элемент с signal="${refSignal}" уже есть в целевой секции`);
+      return;
+    }
+
+    toContainer[section].push(pushValue);
+    this.markDirty();
+    if (this.currentDevice) this.renderContent(); else this.renderDevices();
+  },
+
+  _itemMoveOrCopy(devKey, containerType, versionId, section, index, value) {
+    if (!value) return;
+    const [kind, ...rest] = String(value).split(":");
+    const target = rest.join(":");
+    if (kind === "move") this.moveItem(devKey, containerType, versionId, section, index, target);
+    else if (kind === "copy") this.copyItem(devKey, containerType, versionId, section, index, target);
+  },
+
   updateOptionField(devKey, containerType, versionId, section, index, refName, optIndex, key, value) {
     const obj = this._getTargetObject(devKey, containerType, versionId, section, index, refName);
     if (!obj) return;
